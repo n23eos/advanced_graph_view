@@ -172,6 +172,8 @@ export const en = {
 	"scale.neon": "Neon ✨",
 	"scale.solar": "Solar",
 	"scale.pastel": "Pastel",
+	"scale.aurora": "Aurora ✨",
+	"scale.ink": "Ink",
 
 	// ── Search bar ────────────────────────────────────────────────────
 	"search.placeholder": "Search: word, path: tag: content: opened:>10 -exclude…",
@@ -256,11 +258,13 @@ export const en = {
 	"legend.min": "min",
 	"legend.max": "max",
 	"legend.more": "and {count} more…",
+	"legend.zoomHint": "Click to zoom to group",
 
 	// ── Hover tooltip ─────────────────────────────────────────────────
 	"tooltip.opens": "Opens: {total} (30d: {recent})",
 	"tooltip.links": "Links: ← {inbound} · → {outbound}",
 	"tooltip.edited": "Edited: {date}",
+	"tooltip.cluster": "Cluster: {name}",
 
 	// ── Focus mode ────────────────────────────────────────────────────
 	"focus.status": "Focus: {name} · depth {depth} · {count} nodes",

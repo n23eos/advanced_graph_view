@@ -35,3 +35,20 @@ export function convexHull(points: readonly Point[]): Point[] {
 	upper.pop();
 	return [...lower, ...upper];
 }
+
+/** Chaikin corner-cutting for organic, smooth closed cluster hulls. */
+export function smoothClosedPolygon(points: readonly Point[], iterations = 2): Point[] {
+	if (points.length < 3 || iterations <= 0) return [...points];
+	let current: Point[] = [...points];
+	for (let iter = 0; iter < iterations; iter++) {
+		const next = new Array<Point>(current.length * 2);
+		for (let i = 0; i < current.length; i++) {
+			const p0 = current[i];
+			const p1 = current[(i + 1) % current.length];
+			next[i * 2] = { x: p0.x * 0.75 + p1.x * 0.25, y: p0.y * 0.75 + p1.y * 0.25 };
+			next[i * 2 + 1] = { x: p0.x * 0.25 + p1.x * 0.75, y: p0.y * 0.25 + p1.y * 0.75 };
+		}
+		current = next;
+	}
+	return current;
+}

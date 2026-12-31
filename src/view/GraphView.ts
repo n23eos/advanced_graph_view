@@ -31,7 +31,7 @@ import { sameGraphModel, type GraphModel } from "../data/GraphStore";
 import { consumeRenames, recordRename, remapPinnedPaths, resolvePreviousPath } from "./renamedPaths";
 import { buildNeighborSeed, type SeedPosition } from "./neighborSeed";
 import { carryMetrics, diffFacts } from "./factsRefresh";
-import { countRecentOpens } from "../data/UsageTracker";
+import { countRecentOpensBatch } from "../data/UsageTracker";
 import { LatestWriteQueue } from "../data/latestWriteQueue";
 import type { PositionMap, SavedPositions } from "../data/persistence";
 import { buildEncoding, type NodeEncoding } from "../encoding/encode";
@@ -779,7 +779,10 @@ export class GraphInsightView extends ItemView {
 		const panelState = this.effectivePanelState;
 		this.panel = this.buildPanel(panelState);
 		this.panel.setViewPresets(this.presetRows(this.plugin.settings.viewPresets));
-		this.legend = new Legend(container);
+		this.legend = new Legend(container, {
+			onCategoryHover: (category) => this.highlightLegendCategory(category),
+			onCategoryClick: (category) => this.zoomToLegendCategory(category),
+		});
 		this.cameraWidget = new CameraWidget(
 			container,
 			panelState.view3d,
@@ -1964,6 +1967,35 @@ export class GraphInsightView extends ItemView {
 		this.renderer?.zoomToNodes(this.clusterNodeIds(communityId));
 	}
 
+	private legendCategoryIds(category: string): number[] {
+		const cats = this.encoding?.categories;
+		if (!cats) return [];
+		const ids: number[] = [];
+		for (let i = 0; i < cats.length; i++) {
+			if (cats[i] === category) ids.push(i);
+		}
+		return ids;
+	}
+
+	private highlightLegendCategory(category: string | null): void {
+		if (!this.renderer || !this.model || this.renderer.isExploring) return;
+		if (!category) {
+			this.renderer.setDimMask(this.overlayMask);
+			this.recomputeVisual();
+			return;
+		}
+		const ids = this.legendCategoryIds(category);
+		if (ids.length === 0) return;
+		const mask = new Uint8Array(this.model.nodes.length);
+		for (const id of ids) mask[id] = 1;
+		this.renderer.setDimMask(mask);
+	}
+
+	private zoomToLegendCategory(category: string): void {
+		const ids = this.legendCategoryIds(category);
+		if (ids.length > 0) this.renderer?.zoomToNodes(ids);
+	}
+
 	private toggleCluster(rowIndex: number): void {
 		const communityId = this.clusterOrder[rowIndex];
 		if (communityId === undefined || !this.metrics || !this.model) return;
@@ -2116,6 +2148,7 @@ export class GraphInsightView extends ItemView {
 			}
 			const fileCache = file && !isAttachmentNode(node) && node.kind !== "unresolved" ? this.app.metadataCache.getFileCache(file) : null;
 			const tags = fileCache ? (getAllTags(fileCache) ?? []).map((t) => t.replace(/^#/, "")) : [];
+			const opens = countRecentOpensBatch(log, node.path, now);
 			return {
 				path: node.path,
 				...(node.kind ? { kind: node.kind } : {}),
@@ -2127,10 +2160,10 @@ export class GraphInsightView extends ItemView {
 				ctime: node.kind === "unresolved" ? 0 : file?.stat.ctime ?? now,
 				mtime: node.kind === "unresolved" ? 0 : file?.stat.mtime ?? now,
 				size: file?.stat.size ?? 0,
-				opensTotal: log[node.path]?.total ?? 0,
-				opens7: countRecentOpens(log, node.path, 7, now),
-				opens30: countRecentOpens(log, node.path, 30, now),
-				opens90: countRecentOpens(log, node.path, 90, now),
+				opensTotal: opens.opensTotal,
+				opens7: opens.opens7,
+				opens30: opens.opens30,
+				opens90: opens.opens90,
 				pagerank: 0,
 				cluster: "",
 				properties: normalizeFrontmatterProperties(fileCache?.frontmatter),

@@ -157,6 +157,8 @@ export const de: Translation = {
 	"scale.neon": "Neon ✨",
 	"scale.solar": "Solar",
 	"scale.pastel": "Pastell",
+	"scale.aurora": "Aurora ✨",
+	"scale.ink": "Tinte",
 
 	"search.placeholder": "Suche: Wort, path: tag: content: opened:>10 -ausschließen…",
 	"search.savePreset": "Filter als Preset speichern",
@@ -235,10 +237,12 @@ export const de: Translation = {
 	"legend.min": "min",
 	"legend.max": "max",
 	"legend.more": "und {count} weitere…",
+	"legend.zoomHint": "Klicken, um zur Gruppe zu zoomen",
 
 	"tooltip.opens": "Öffnungen: {total} (30 T.: {recent})",
 	"tooltip.links": "Links: ← {inbound} · → {outbound}",
 	"tooltip.edited": "Bearbeitet: {date}",
+	"tooltip.cluster": "Cluster: {name}",
 
 	"focus.status": "Fokus: {name} · Tiefe {depth} · {count} Knoten",
 	"focus.exit": "Esc",

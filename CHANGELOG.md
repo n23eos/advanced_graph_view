@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-31
+
+### Added
+
+- Directional hover choreography with distinct looping animations: outgoing links emit luminous accent comets with expanding target ripples, while incoming links show contracting cyan source rings, twin inward droplets, and a soft center absorption pulse.
+- Hovered-note-targeted zooming in both 3D (`Camera3D.flyToward`) and 2D (`Viewport`), keeping the hovered note pinned at its screen position and stopping safely before the near plane in 3D.
+- Smooth cubic-out camera transitions for `resetCamera`, `fitAll`, `centerOnNode`, and `zoomToNodes` (respecting reduced motion and cancelling immediately on user input).
+- Interactive Legend category rows with right-aligned `tabular-nums` counts: hover a category to softly highlight matching nodes, or click to zoom to them.
+- Two new curated color schemes, `aurora` (glow palette) and `ink` (editorial palette), translated across all 12 supported locales.
+- Compact cluster badge and metric encoding chips in node hover tooltips.
+
+### Changed
+
+- Refined hover node highlights with anti-aliased radial-gradient sprites instead of heavy stroked rings, paired with gossamer thin directional hover edges and delicate arrowheads.
+- Prioritized hovered and direct neighbor labels immediately during hover (bypassing deferred creation budgets) with crisp contrast while softly dimming unrelated background labels.
+- Smoothed cluster bubble hulls using Chaikin corner-cutting with subtle borders.
+- Unified floating UI panels, legend, timeline, toolbar, tooltips, and menus with frosted glassmorphic styling, slim custom range sliders, and thin scrollbars.
+- Replaced per-tick `Map` allocations in `createClusterForce()` with reusable typed arrays for dense group IDs.
+- Added an extra-large 3D repulsion tier (20,000+ nodes) that relaxes early Barnes-Hut accuracy while still settling to the tuned `SETTLED_THETA = 0.6`.
+- Batched note usage counting into a single pass (`countRecentOpensBatch`) during graph rebuilds.
+- Disabled `nodeLayer.sortableChildren` in additive `glow` mode since additive blending is order-independent.
+
 ## [0.12.0] - 2026-11-21
 
 First stable update since 0.10.1. Highlights include neighborhood highlighting, curved links, sharper labels, a fullscreen graph tour, frontmatter filters and colors, optional attachment and unresolved nodes, and restored per-tab cameras and queries. Large 3D graphs use cheaper early layout steps and share vertices when drawing links. The release also includes the persistence, export, multi-window and idle-rendering fixes listed below.

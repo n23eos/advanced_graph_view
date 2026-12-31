@@ -20,7 +20,8 @@ export class Viewport {
 	constructor(
 		private readonly world: Container,
 		private readonly canvas: HTMLCanvasElement,
-		private readonly onChanged: () => void
+		private readonly onChanged: () => void,
+		private readonly getZoomAnchor?: () => { x: number; y: number } | null
 	) {
 		const ownerWindow = canvas.ownerDocument.defaultView;
 		if (!ownerWindow) throw new Error("Graph viewport requires a document window");
@@ -80,20 +81,48 @@ export class Viewport {
 		this.onChanged();
 	}
 
-	/** Zoom and pan so the world-space rectangle fills ~80% of the view. */
-	fitBounds(
+	/** Zoom and pan pose that makes the world-space rectangle fill ~80% of the view. */
+	computeFitPose(
 		minX: number, minY: number, maxX: number, maxY: number,
 		viewWidth: number, viewHeight: number
-	): void {
+	): { x: number; y: number; scale: number } {
 		const width = Math.max(maxX - minX, 1);
 		const height = Math.max(maxY - minY, 1);
 		const scale = Math.min(
 			MAX_SCALE,
 			Math.max(MIN_SCALE, Math.min(viewWidth / width, viewHeight / height) * 0.8)
 		);
+		const cx = (minX + maxX) / 2;
+		const cy = (minY + maxY) / 2;
+		return {
+			x: viewWidth / 2 - cx * scale,
+			y: viewHeight / 2 - cy * scale,
+			scale,
+		};
+	}
+
+	get pose(): { x: number; y: number; scale: number } {
+		return {
+			x: this.world.position.x,
+			y: this.world.position.y,
+			scale: this.world.scale.x,
+		};
+	}
+
+	applyPose(x: number, y: number, scale: number, referenceScale?: number): void {
 		this.world.scale.set(scale);
-		this._referenceScale = scale;
-		this.centerOn((minX + maxX) / 2, (minY + maxY) / 2, viewWidth, viewHeight);
+		this.world.position.set(x, y);
+		if (referenceScale !== undefined) this._referenceScale = referenceScale;
+		this.onChanged();
+	}
+
+	/** Zoom and pan so the world-space rectangle fills ~80% of the view. */
+	fitBounds(
+		minX: number, minY: number, maxX: number, maxY: number,
+		viewWidth: number, viewHeight: number
+	): void {
+		const pose = this.computeFitPose(minX, minY, maxX, maxY, viewWidth, viewHeight);
+		this.applyPose(pose.x, pose.y, pose.scale, pose.scale);
 	}
 
 	private handleWheel = (event: WheelEvent): void => {
@@ -101,10 +130,23 @@ export class Viewport {
 		const rect = this.canvas.getBoundingClientRect();
 		const cx = event.clientX - rect.left;
 		const cy = event.clientY - rect.top;
+		const prevScale = this.world.scale.x;
 		const before = this.toWorld(cx, cy);
 
 		const factor = Math.exp(-event.deltaY * WHEEL_ZOOM_SPEED);
-		const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.world.scale.x * factor));
+		const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, prevScale * factor));
+		const anchor = this.getZoomAnchor?.() ?? null;
+		if (anchor !== null) {
+			const nodeSx = this.world.position.x + anchor.x * prevScale;
+			const nodeSy = this.world.position.y + anchor.y * prevScale;
+			const pull = next > prevScale ? Math.min(0.35, (next / prevScale - 1) * 1.5) : 0;
+			const targetSx = nodeSx + (cx - nodeSx) * pull;
+			const targetSy = nodeSy + (cy - nodeSy) * pull;
+			this.world.scale.set(next);
+			this.world.position.set(targetSx - anchor.x * next, targetSy - anchor.y * next);
+			this.onChanged();
+			return;
+		}
 		this.world.scale.set(next);
 
 		// Keep the world point under the cursor fixed while zooming.

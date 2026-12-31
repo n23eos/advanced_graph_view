@@ -14,6 +14,8 @@ const SCHEME_SKINS: Readonly<Record<string, NodeSkin>> = {
 	neon: "neon",
 	solar: "sun",
 	pastel: "petal",
+	aurora: "nebula",
+	ink: "facet",
 };
 
 export function nodeSkinForScheme(schemeId: string): NodeSkin {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
 	compactLog,
 	countRecentOpens,
+	countRecentOpensBatch,
 	emptyLog,
 	normalizeUsageLog,
 	pushSessionEntry,
@@ -67,6 +68,30 @@ describe("countRecentOpens", () => {
 
 	test("returns 0 for unknown path", () => {
 		expect(countRecentOpens(emptyLog(), "nope.md", 30, NOW)).toBe(0);
+	});
+});
+
+describe("countRecentOpensBatch", () => {
+	test("computes total and 7/30/90-day counts in one pass", () => {
+		let log = emptyLog();
+		log = recordOpen(log, "a.md", NOW);
+		log = recordOpen(log, "a.md", NOW - 5 * DAY_MS);
+		log = recordOpen(log, "a.md", NOW - 20 * DAY_MS);
+		log = recordOpen(log, "a.md", NOW - 60 * DAY_MS);
+		log = recordOpen(log, "a.md", NOW - 120 * DAY_MS);
+
+		expect(countRecentOpensBatch(log, "a.md", NOW)).toEqual({
+			opensTotal: 5,
+			opens7: 2,
+			opens30: 3,
+			opens90: 4,
+		});
+		expect(countRecentOpensBatch(emptyLog(), "missing.md", NOW)).toEqual({
+			opensTotal: 0,
+			opens7: 0,
+			opens30: 0,
+			opens90: 0,
+		});
 	});
 });
 

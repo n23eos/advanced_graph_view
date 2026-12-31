@@ -156,6 +156,8 @@ export const zh: Translation = {
 	"scale.neon": "霓虹 ✨",
 	"scale.solar": "日光",
 	"scale.pastel": "柔和",
+	"scale.aurora": "极光 ✨",
+	"scale.ink": "墨韵",
 
 	"search.placeholder": "搜索：词语、path: tag: content: opened:>10 -排除…",
 	"search.savePreset": "将筛选保存为预设",
@@ -234,10 +236,12 @@ export const zh: Translation = {
 	"legend.min": "最小",
 	"legend.max": "最大",
 	"legend.more": "另有 {count} 项…",
+	"legend.zoomHint": "点击缩放至该分组",
 
 	"tooltip.opens": "打开：{total}（30 天：{recent}）",
 	"tooltip.links": "链接：← {inbound} · → {outbound}",
 	"tooltip.edited": "修改于：{date}",
+	"tooltip.cluster": "聚类：{name}",
 
 	"focus.status": "聚焦：{name} · 深度 {depth} · {count} 个节点",
 	"focus.exit": "Esc",

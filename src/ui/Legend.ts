@@ -14,18 +14,31 @@ function toHex(color: number): string {
 	return `#${color.toString(16).padStart(6, "0")}`;
 }
 
+export interface LegendCallbacks {
+	onCategoryHover?: (category: string | null) => void;
+	onCategoryClick?: (category: string) => void;
+}
+
 export class Legend {
 	private root: HTMLElement;
 	private readonly ownerDocument: Document;
+	private activeCategory: string | null = null;
 
-	constructor(host: HTMLElement) {
+	constructor(host: HTMLElement, private readonly callbacks: LegendCallbacks = {}) {
 		this.ownerDocument = host.ownerDocument;
 		this.root = host.createDiv({ cls: "graph-insight-legend" });
 		this.root.hide();
+		this.root.addEventListener("pointerleave", () => {
+			if (this.activeCategory !== null) {
+				this.activeCategory = null;
+				this.callbacks.onCategoryHover?.(null);
+			}
+		});
 	}
 
 	update(colorMetric: MetricId | null, presetId: string, categories: string[] | null, overrides?: Readonly<Record<string, string>>): void {
 		this.root.empty();
+		this.activeCategory = null;
 		if (!colorMetric) {
 			this.root.hide();
 			return;
@@ -68,12 +81,26 @@ export class Legend {
 			.sort((a, b) => b[1] - a[1])
 			.slice(0, MAX_LEGEND_CATEGORIES);
 
-		for (const [category] of top) {
-			const row = this.root.createDiv({ cls: "graph-insight-legend-category" });
+		const interactive = Boolean(this.callbacks.onCategoryClick || this.callbacks.onCategoryHover);
+		for (const [category, count] of top) {
+			const row = this.root.createEl(interactive ? "button" : "div", {
+				cls: "graph-insight-legend-category",
+				...(interactive ? { attr: { type: "button", title: t("legend.zoomHint"), "aria-label": `${category} - ${t("legend.zoomHint")}` } } : {}),
+			});
 			const swatch = row.createSpan({ cls: "graph-insight-legend-swatch" });
 			swatch.style.background = overrides && Object.hasOwn(overrides, category)
 				? overrides[category] : toHex(categoryColor(category, palette));
-			row.createSpan({ text: category });
+			row.createSpan({ cls: "graph-insight-legend-name", text: category });
+			row.createSpan({ cls: "graph-insight-legend-count", text: String(count) });
+			if (this.callbacks.onCategoryHover) {
+				row.addEventListener("pointerenter", () => {
+					this.activeCategory = category;
+					this.callbacks.onCategoryHover?.(category);
+				});
+			}
+			if (this.callbacks.onCategoryClick) {
+				row.addEventListener("click", () => this.callbacks.onCategoryClick?.(category));
+			}
 		}
 		const rest = counts.size - top.length;
 		if (rest > 0) {

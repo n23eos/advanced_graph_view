@@ -138,3 +138,67 @@ describe("strafe then orbit", () => {
 		expect(camera.px - camera.tx).toBeCloseTo(0 - 0, 5);
 	});
 });
+
+describe("flyToward target node", () => {
+	test("zooming toward an off-center 3D point keeps it pinned on screen and enlarges it", () => {
+		const camera = new Camera3D();
+		camera.yaw = 0.35;
+		camera.pitch = -0.2;
+		camera.px = 0;
+		camera.py = 0;
+		camera.pz = -400;
+		const xyz = new Float32Array([260, -140, 620]);
+		const before = new Float32Array(2);
+		const beforeDepth = new Float32Array(1);
+		camera.project(xyz, before, beforeDepth);
+
+		camera.flyToward(xyz[0], xyz[1], xyz[2], 180);
+		const after = new Float32Array(2);
+		const afterDepth = new Float32Array(1);
+		camera.project(xyz, after, afterDepth);
+
+		expect(afterDepth[0]).toBeGreaterThan(beforeDepth[0]);
+		expect(after[0]).toBeCloseTo(before[0], 3);
+		expect(after[1]).toBeCloseTo(before[1], 3);
+		expect(camera.tx).toBeGreaterThan(0);
+		expect(camera.ty).toBeLessThan(0);
+		expect(camera.tz).toBeGreaterThan(0);
+	});
+
+	test("stops before near plane fade so the target note never disappears", () => {
+		const camera = new Camera3D();
+		const xyz = new Float32Array([40, 20, -400]);
+		const out = new Float32Array(2);
+		const depth = new Float32Array(1);
+
+		for (let i = 0; i < 40; i++) {
+			camera.flyToward(xyz[0], xyz[1], xyz[2], 500);
+		}
+		camera.project(xyz, out, depth);
+
+		expect(depth[0]).toBeGreaterThan(0);
+		const [fx, fy, fz] = camera.forward();
+		const eyeDepth =
+			(xyz[0] - (camera.px - fx * camera.focal)) * fx +
+			(xyz[1] - (camera.py - fy * camera.focal)) * fy +
+			(xyz[2] - (camera.pz - fz * camera.focal)) * fz;
+		expect(eyeDepth).toBeGreaterThanOrEqual(239.9);
+	});
+
+	test("zooming out moves back along the same ray without shifting screen projection", () => {
+		const camera = new Camera3D();
+		const xyz = new Float32Array([200, 120, 400]);
+		const before = new Float32Array(2);
+		const beforeDepth = new Float32Array(1);
+		camera.project(xyz, before, beforeDepth);
+
+		camera.flyToward(xyz[0], xyz[1], xyz[2], -250);
+		const after = new Float32Array(2);
+		const afterDepth = new Float32Array(1);
+		camera.project(xyz, after, afterDepth);
+
+		expect(afterDepth[0]).toBeLessThan(beforeDepth[0]);
+		expect(after[0]).toBeCloseTo(before[0], 3);
+		expect(after[1]).toBeCloseTo(before[1], 3);
+	});
+});

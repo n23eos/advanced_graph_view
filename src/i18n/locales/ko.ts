@@ -156,6 +156,8 @@ export const ko: Translation = {
 	"scale.neon": "네온 ✨",
 	"scale.solar": "태양",
 	"scale.pastel": "파스텔",
+	"scale.aurora": "오로라 ✨",
+	"scale.ink": "잉크",
 
 	"search.placeholder": "검색: 단어, path: tag: content: opened:>10 -제외…",
 	"search.savePreset": "필터를 프리셋으로 저장",
@@ -234,10 +236,12 @@ export const ko: Translation = {
 	"legend.min": "최소",
 	"legend.max": "최대",
 	"legend.more": "외 {count}개…",
+	"legend.zoomHint": "클릭하여 그룹 확대",
 
 	"tooltip.opens": "열어본 횟수: {total} (30일: {recent})",
 	"tooltip.links": "링크: ← {inbound} · → {outbound}",
 	"tooltip.edited": "수정: {date}",
+	"tooltip.cluster": "클러스터: {name}",
 
 	"focus.status": "포커스: {name} · 깊이 {depth} · 노드 {count}개",
 	"focus.exit": "Esc",

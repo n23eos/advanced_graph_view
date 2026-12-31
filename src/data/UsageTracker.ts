@@ -99,6 +99,35 @@ export function countRecentOpens(log: UsageLog, path: string, windowDays: number
 	return count;
 }
 
+export interface RecentOpenCounts {
+	opensTotal: number;
+	opens7: number;
+	opens30: number;
+	opens90: number;
+}
+
+/** Single-pass total + 7/30/90-day open counts for large vault rebuilds. */
+export function countRecentOpensBatch(log: UsageLog, path: string, now: number): RecentOpenCounts {
+	const usage = log[path];
+	if (!usage) return { opensTotal: 0, opens7: 0, opens30: 0, opens90: 0 };
+	const cut7 = dayKey(now - 7 * DAY_MS);
+	const cut30 = dayKey(now - 30 * DAY_MS);
+	const cut90 = dayKey(now - 90 * DAY_MS);
+	let opens7 = 0;
+	let opens30 = 0;
+	let opens90 = 0;
+	for (const [day, opens] of Object.entries(usage.days)) {
+		if (day >= cut90) {
+			opens90 += opens;
+			if (day >= cut30) {
+				opens30 += opens;
+				if (day >= cut7) opens7 += opens;
+			}
+		}
+	}
+	return { opensTotal: usage.total, opens7, opens30, opens90 };
+}
+
 export function compactLog(log: UsageLog, now: number): UsageLog {
 	const dailyCutoff = dayKey(now - DAILY_RETENTION_DAYS * DAY_MS);
 	const yearlyCutoff = dayKey(now - MONTHLY_RETENTION_DAYS * DAY_MS).slice(0, 7);

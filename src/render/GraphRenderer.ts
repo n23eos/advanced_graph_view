@@ -5,12 +5,13 @@ import type { CameraState } from "../view/workspaceState";
 import {
 	Application,
 	Container,
+	FillGradient,
 	Graphics,
 	Sprite,
 	Text,
 	type Texture,
 } from "pixi.js";
-import { convexHull, type Point } from "../analysis/hull";
+import { convexHull, smoothClosedPolygon, type Point } from "../analysis/hull";
 import { pointInPolygon } from "../analysis/geometry";
 import type { GraphModel } from "../data/GraphStore";
 import { DRAG_THRESHOLD_PX, dragTargetPosition, isDragGesture } from "./dragMath";
@@ -50,6 +51,22 @@ import {
 	selectPulseEdges,
 	slicePackedPath,
 } from "./edgePulse";
+import {
+	CAMERA_TRANSITION_MS,
+	sampleCamera2D,
+	sampleCamera3D,
+	transitionProgress,
+	type CameraTransition,
+} from "./cameraTransition";
+import {
+	HOVER_ANIM_IN_LIMIT,
+	HOVER_ANIM_OUT_LIMIT,
+	cycleElapsed,
+	sampleEvenly,
+	sampleIncomingPhase,
+	sampleOutgoingPhase,
+	staggerDelay,
+} from "./hoverAnimation";
 
 const DEFAULT_LABEL_ZOOM_THRESHOLD = 0.9;
 const DEFAULT_LABEL_FONT_SIZE = 11;
@@ -60,9 +77,15 @@ const EDGE_ALPHA = 0.25;
 const OVERVIEW_EDGE_ALPHA_FACTOR = 0.36;
 const HOVER_EDGE_LIMIT = 120;
 const HOVER_EDGE_FADE_MS = 180;
-const HOVER_EDGE_WIDTH_PX = 1.85;
-const HOVER_BACKGROUND_EDGE_ALPHA = 0.34;
+const HOVER_EDGE_WIDTH_PX = 1.05;
+const HOVER_EDGE_GLOW_WIDTH_PX = 2.6;
+const HOVER_INCOMING_COLOR_DARK = 0x38bdf8;
+const HOVER_INCOMING_COLOR_LIGHT = 0x0284c7;
+const HOVER_BACKGROUND_EDGE_ALPHA = 0.24;
 const HOVER_FOCUS_FADE_MS = 160;
+const HOVER_LABEL_DIM_FACTOR = 0.72;
+const HULL_STROKE_ALPHA = 0.24;
+const HULL_STROKE_WIDTH_PX = 1.25;
 const FOLDER_COLORS = [0x508bd7, 0x53bba7, 0xaf79d2, 0xe0a456, 0x72a95d];
 // Text rasterization is expensive; creating many labels in one frame causes
 // visible hitches during panning, so budget creations per frame.
@@ -216,6 +239,13 @@ export class GraphRenderer {
 	private readonly edgePath = createEdgePathView();
 	private hullGraphics = new Graphics();
 	private hoverEdgeGraphics = new Graphics();
+	private hoverFlowGraphics = new Graphics();
+	private hoverPulseSpriteLayer = new Container();
+	private hoverNodeLayer = new Container();
+	private hoverNodeSprites: Sprite[] = [];
+	private hoverPulseSprites: Sprite[] = [];
+	private hoverRingTexture: Texture | null = null;
+	private hoverSparkTexture: Texture | null = null;
 	private hoverNodeGraphics = new Graphics();
 	private edgePulseGraphics = new Graphics();
 	private incidentEdges: number[][] = [];
@@ -224,6 +254,14 @@ export class GraphRenderer {
 	private hoverEdgeFrameAt = 0;
 	private hoverFocus = 0;
 	private hoverFocusFrameAt = 0;
+	private hoverFlow: {
+		origin: number;
+		outgoing: number[];
+		incoming: number[];
+		startedAt: number;
+	} | null = null;
+	private cameraAnim: CameraTransition | null = null;
+	private applyingCameraTransition = false;
 	private edgePulseBatch: EdgePulseBatch | null = null;
 	private readonly edgePulseScratch: number[] = [];
 	private trailGraphics = new Graphics();
@@ -318,6 +356,8 @@ export class GraphRenderer {
 	private hoveredId: number | null = null;
 	/** Neighbors of the hovered node (undirected), for hover emphasis. */
 	private hoverNeighbors = new Set<number>();
+	private hoverOutNeighbors = new Set<number>();
+	private hoverInNeighbors = new Set<number>();
 	private selectedId: number | null = null;
 	/** Set once the GPU context is gone; every draw call after that is a no-op. */
 	private contextLost = false;
@@ -357,6 +397,7 @@ export class GraphRenderer {
 
 	restoreCameraState(state: CameraState): void {
 		if (!this.app || !this.viewport) return;
+		this.cameraAnim = null;
 		if (!this.camera.enabled) {
 			this.viewport.restoreState(state.viewport, this.app.screen.width, this.app.screen.height);
 		}
@@ -441,9 +482,12 @@ export class GraphRenderer {
 			this.hullGraphics,
 			this.folderGraphics,
 			this.hoverEdgeGraphics,
+			this.hoverFlowGraphics,
 			this.edgePulseGraphics,
 			this.nodeLayer,
+			this.hoverNodeLayer,
 			this.hoverNodeGraphics,
+			this.hoverPulseSpriteLayer,
 			this.pinGraphics,
 			this.labelLayer,
 			this.trailGraphics,
@@ -453,7 +497,12 @@ export class GraphRenderer {
 		app.stage.addChild(this.world);
 		this.world.position.set(host.clientWidth / 2, host.clientHeight / 2);
 
-		this.viewport = new Viewport(this.world, app.canvas, () => this.handleViewportChanged());
+		this.viewport = new Viewport(
+			this.world,
+			app.canvas,
+			() => this.handleViewportChanged(),
+			() => this.hoveredAnchor2D()
+		);
 
 		this.world.addChild(this.lassoGraphics);
 		// In 3D, the wheel dollies the camera through the cloud (fly-through)
@@ -499,16 +548,39 @@ export class GraphRenderer {
 
 	private readonly handleWindowResize = (): void => this.resize();
 	private handleViewportChanged(): void {
+		if (!this.applyingCameraTransition) this.cameraAnim = null;
 		this.cullDirty = true;
 		this.invalidate();
 		this.callbacks.onCameraChanged?.();
+	}
+
+	private hoveredAnchor2D(): { x: number; y: number } | null {
+		if (this.camera.enabled || this.hoveredId === null || !this.positions) return null;
+		if (this.hiddenMask?.[this.hoveredId] === 1) return null;
+		const i = this.hoveredId * 2;
+		if (i + 1 >= this.positions.length) return null;
+		return { x: this.positions[i], y: this.positions[i + 1] };
 	}
 
 	private readonly handleWheel = (event: WheelEvent): void => {
 		if (!this.camera.enabled) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
-		this.camera.fly(-event.deltaY * 1.5);
+		this.cameraAnim = null;
+		const distance = -event.deltaY * 1.5;
+		const id = this.hoveredId;
+		if (
+			id !== null &&
+			this.positions3 &&
+			id * 3 + 2 < this.positions3.length &&
+			this.hiddenMask?.[id] !== 1 &&
+			this.depthScales?.[id] !== 0
+		) {
+			const tz = this.depthOverride ? this.depthOverride[id] : this.positions3[id * 3 + 2];
+			this.camera.flyToward(this.positions3[id * 3], this.positions3[id * 3 + 1], tz, distance);
+		} else {
+			this.camera.fly(distance);
+		}
 		this.reproject();
 		this.callbacks.onCameraChanged?.();
 	};
@@ -516,8 +588,10 @@ export class GraphRenderer {
 	pause(): void {
 		if (this.destroyed) return;
 		this.paused = true;
+		this.cameraAnim = null;
 		this.stopFrames();
 		this.clearEdgePulses(false);
+		this.clearHoverFlow(false);
 		// Persist the latest worker frame even if smoothing had not reached it
 		// when the pane was hidden. Projection can wait until the pane returns.
 		if (this.smoothing && this.targetPositions3) {
@@ -550,8 +624,11 @@ export class GraphRenderer {
 		this.incidentEdges = Array.from({ length: model.nodes.length }, () => []);
 		this.hoveredId = null;
 		this.hoverNeighbors.clear();
+		this.hoverOutNeighbors.clear();
+		this.hoverInNeighbors.clear();
 		this.resetHoverFocus();
 		this.clearEdgePulses(false);
+		this.cameraAnim = null;
 		this.positions3 = new Float32Array(model.nodes.length * 3);
 		this.targetPositions3 = null;
 		this.smoothing = false;
@@ -704,12 +781,83 @@ export class GraphRenderer {
 		this.reproject();
 	}
 
+	private canAnimateCamera(): boolean {
+		if (this.paused || this.destroyed || this.contextLost) return false;
+		if (this.frame === null || !this._ownerWindow) return false;
+		if (typeof this._ownerWindow.matchMedia === "function" && prefersReducedMotion(this._ownerWindow)) {
+			return false;
+		}
+		return true;
+	}
+
+	private startCameraTransition(target: CameraTransition): void {
+		this.cameraAnim = target;
+		this.invalidate();
+	}
+
+	private advanceCameraTransition(): void {
+		const anim = this.cameraAnim;
+		if (!anim || !this.viewport) return;
+		const progress = transitionProgress(anim, this.frameNow());
+		if (anim.kind === "2d") {
+			const pose = sampleCamera2D(anim.from, anim.to, progress);
+			this.applyingCameraTransition = true;
+			try {
+				this.viewport.applyPose(pose.x, pose.y, pose.scale);
+			} finally {
+				this.applyingCameraTransition = false;
+			}
+		} else {
+			const pose = sampleCamera3D(anim.from, anim.to, progress);
+			this.camera.px = pose.px;
+			this.camera.py = pose.py;
+			this.camera.pz = pose.pz;
+			this.camera.tx = pose.tx;
+			this.camera.ty = pose.ty;
+			this.camera.tz = pose.tz;
+			this.camera.yaw = pose.yaw;
+			this.camera.pitch = pose.pitch;
+			this.reproject();
+			this.callbacks.onCameraChanged?.();
+		}
+		if (progress >= 1) this.cameraAnim = null;
+		else this.invalidate();
+	}
+
 	/** Deterministic home view (F-06): in 3D the orbit returns to the same
 	 *  orientation the 2D→3D toggle starts with, then the whole graph is
 	 *  framed — which also rebuilds pan and zoom from scratch in 2D. */
 	resetCamera(): void {
 		this.invalidate();
 		if (this.camera.enabled) {
+			if (this.canAnimateCamera() && this.positions3) {
+				const from = {
+					px: this.camera.px, py: this.camera.py, pz: this.camera.pz,
+					tx: this.camera.tx, ty: this.camera.ty, tz: this.camera.tz,
+					yaw: this.camera.yaw, pitch: this.camera.pitch,
+				};
+				const { cx, cy, cz, distance } = this.cloudBounds();
+				this.fittedCameraDistance = distance;
+				const savedYaw = this.camera.yaw;
+				const savedPitch = this.camera.pitch;
+				this.camera.yaw = DEFAULT_3D_YAW;
+				this.camera.pitch = DEFAULT_3D_PITCH;
+				const [fx, fy, fz] = this.camera.forward();
+				this.camera.yaw = savedYaw;
+				this.camera.pitch = savedPitch;
+				this.startCameraTransition({
+					kind: "3d",
+					startMs: this.frameNow(),
+					durationMs: CAMERA_TRANSITION_MS,
+					from,
+					to: {
+						px: cx - fx * distance, py: cy - fy * distance, pz: cz - fz * distance,
+						tx: cx, ty: cy, tz: cz,
+						yaw: DEFAULT_3D_YAW, pitch: DEFAULT_3D_PITCH,
+					},
+				});
+				return;
+			}
 			this.camera.yaw = DEFAULT_3D_YAW;
 			this.camera.pitch = DEFAULT_3D_PITCH;
 		}
@@ -765,6 +913,27 @@ export class GraphRenderer {
 		this.invalidate();
 		if (!this.positions || !this.radii) return;
 		if (this.camera.enabled && this.positions3) {
+			if (this.canAnimateCamera()) {
+				const { cx, cy, cz, distance } = this.cloudBounds();
+				this.fittedCameraDistance = distance;
+				const [fx, fy, fz] = this.camera.forward();
+				this.startCameraTransition({
+					kind: "3d",
+					startMs: this.frameNow(),
+					durationMs: CAMERA_TRANSITION_MS,
+					from: {
+						px: this.camera.px, py: this.camera.py, pz: this.camera.pz,
+						tx: this.camera.tx, ty: this.camera.ty, tz: this.camera.tz,
+						yaw: this.camera.yaw, pitch: this.camera.pitch,
+					},
+					to: {
+						px: cx - fx * distance, py: cy - fy * distance, pz: cz - fz * distance,
+						tx: cx, ty: cy, tz: cz,
+						yaw: this.camera.yaw, pitch: this.camera.pitch,
+					},
+				});
+				return;
+			}
 			// 3D: fly the camera back to где всё облако в кадре — fitting the
 			// 2D projection would chase coordinates that move with the camera.
 			this.frameCloud();
@@ -797,6 +966,7 @@ export class GraphRenderer {
 			? this.viewport.getState(this.app.screen.width, this.app.screen.height)
 			: null;
 		this.invalidate();
+		this.cameraAnim = null;
 		this.app.renderer.resize(host.clientWidth, host.clientHeight);
 		if (this.camera.enabled && this.viewport) {
 			this.world.scale.set(1);
@@ -1008,13 +1178,18 @@ export class GraphRenderer {
 				x: this.positions![id * 2],
 				y: this.positions![id * 2 + 1],
 			}));
-			const hull = padHull(convexHull(points), HULL_PADDING);
+			const hull = smoothClosedPolygon(padHull(convexHull(points), HULL_PADDING), 2);
 			if (hull.length < 3) continue;
 			if (hull.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) continue;
 			g.moveTo(hull[0].x, hull[0].y);
 			for (let i = 1; i < hull.length; i++) g.lineTo(hull[i].x, hull[i].y);
 			g.closePath();
 			g.fill({ color: group.color, alpha: HULL_FILL_ALPHA });
+			g.stroke({
+				color: group.color,
+				alpha: HULL_STROKE_ALPHA,
+				width: HULL_STROKE_WIDTH_PX / Math.max(0.001, this.viewport?.scale ?? 1),
+			});
 		}
 	}
 
@@ -1167,6 +1342,18 @@ export class GraphRenderer {
 		if (!this.app || !this.viewport || !this.positions) return;
 		if (nodeId * 2 + 1 >= this.positions.length) return;
 		this.invalidate();
+		const targetX = this.app.canvas.clientWidth / 2 - this.positions[nodeId * 2] * this.viewport.scale;
+		const targetY = this.app.canvas.clientHeight / 2 - this.positions[nodeId * 2 + 1] * this.viewport.scale;
+		if (this.canAnimateCamera()) {
+			this.startCameraTransition({
+				kind: "2d",
+				startMs: this.frameNow(),
+				durationMs: CAMERA_TRANSITION_MS,
+				from: this.viewport.pose,
+				to: { x: targetX, y: targetY, scale: this.viewport.scale },
+			});
+			return;
+		}
 		this.viewport.centerOn(
 			this.positions[nodeId * 2],
 			this.positions[nodeId * 2 + 1],
@@ -1225,6 +1412,7 @@ export class GraphRenderer {
 		pivot: { x: number; y: number; z: number }
 	): void {
 		this.invalidate();
+		this.cameraAnim = null;
 		this.camera.px = position.x;
 		this.camera.py = position.y;
 		this.camera.pz = position.z;
@@ -1534,7 +1722,8 @@ export class GraphRenderer {
 			const id = candidate.id;
 			const oldFade = this.labelFades.get(id);
 			const existing = typeof id === "number" ? this.labels.get(id) : this.folderLabels.get(id);
-			if (!existing && createBudget <= 0) {
+			const isHoverPriority = candidate.role === "pointer" || candidate.role === "neighbor";
+			if (!existing && createBudget <= 0 && !isHoverPriority) {
 				this.cullDirty = true;
 				continue;
 			}
@@ -1561,7 +1750,7 @@ export class GraphRenderer {
 				label = existing ?? this.createTextLabel(center.name);
 				if (!existing) this.folderLabels.set(id, label);
 			}
-			if (!existing) createBudget--;
+			if (!existing && candidate.role !== "pointer" && candidate.role !== "neighbor") createBudget--;
 			labels.set(id, label);
 			label.alpha = previousAlpha;
 			const baseSize = this.labelScaleWithZoom ? Math.max(0.8, Math.min(1.2, candidate.zoom)) : 1;
@@ -1591,8 +1780,15 @@ export class GraphRenderer {
 			const { box } = placement;
 			label.position.set((box.x + box.width / 2 - originX) / scale, (box.y + 2 - originY) / scale);
 			label.visible = true;
+			const hoverDim = this.hoveredId !== null &&
+				placement.role !== "pointer" &&
+				placement.role !== "neighbor"
+				? 1 - HOVER_LABEL_DIM_FACTOR * this.hoverFocus
+				: 1;
 			this.labelFades.set(placement.id, {
-				label, target: placement.role === "group" ? groupOpacity : 1, placement: placement.placementIndex,
+				label,
+				target: (placement.role === "group" ? groupOpacity : 1) * hoverDim,
+				placement: placement.placementIndex,
 			});
 			labels.delete(placement.id);
 		}
@@ -1652,7 +1848,19 @@ export class GraphRenderer {
 			if (y > maxY) maxY = y;
 		}
 		const view = this.app.canvas;
-		this.viewport.fitBounds(minX, minY, maxX, maxY, view.clientWidth, view.clientHeight);
+		const pose = this.viewport.computeFitPose(minX, minY, maxX, maxY, view.clientWidth, view.clientHeight);
+		if (this.canAnimateCamera()) {
+			this.viewport.applyPose(this.viewport.pose.x, this.viewport.pose.y, this.viewport.pose.scale, pose.scale);
+			this.startCameraTransition({
+				kind: "2d",
+				startMs: this.frameNow(),
+				durationMs: CAMERA_TRANSITION_MS,
+				from: this.viewport.pose,
+				to: pose,
+			});
+			return;
+		}
+		this.viewport.applyPose(pose.x, pose.y, pose.scale, pose.scale);
 	}
 
 	private applyNodeTints(): void {
@@ -1697,6 +1905,7 @@ export class GraphRenderer {
 			return;
 		}
 
+		this.advanceCameraTransition();
 		// Close part of the gap to the worker's latest frame. Once the graph is
 		// settled `smoothing` goes false and the projection stops re-running,
 		// so an idle canvas costs nothing.
@@ -1744,6 +1953,7 @@ export class GraphRenderer {
 		}
 		this.advanceHoverFocus();
 		this.advanceHoverEdges();
+		this.advanceHoverFlow();
 		this.advanceEdgePulses();
 		if (this.cullDirty || force) {
 			const now = this.frameNow();
@@ -1854,6 +2064,17 @@ export class GraphRenderer {
 			if (i === null || labeled.has(i) || !isOnScreen(i)) continue;
 			if (this.hiddenMask !== null && this.hiddenMask[i] === 1) continue;
 			takeLabel(i);
+		}
+		if (this.hoveredId !== null && this.labelsVisible && !this.explore) {
+			const savedBudget = creationBudget;
+			creationBudget = Infinity;
+			for (const i of this.hoverNeighbors) {
+				if (labeled.has(i) || !isOnScreen(i)) continue;
+				if (this.hiddenMask !== null && this.hiddenMask[i] === 1) continue;
+				if (this.depthScales !== null && this.depthScales[i] === 0) continue;
+				takeLabel(i);
+			}
+			creationBudget = savedBudget;
 		}
 
 		// Explore mode names the node you are on and everything you can travel
@@ -2065,6 +2286,7 @@ export class GraphRenderer {
 
 		const texture = this.textureForStyle(style);
 		if (!texture) return;
+		this.nodeLayer.sortableChildren = this.camera.enabled && style !== "glow";
 		for (const sprite of this.sprites) {
 			sprite.texture = texture;
 			sprite.blendMode = style === "glow" ? "add" : "normal";
@@ -2116,16 +2338,27 @@ export class GraphRenderer {
 		label.position.set(x, y + this.radii[nodeId] + 2);
 		// Depth-matched label brightness: near names crisp, far ones fading
 		// almost out — legibility itself reads as distance.
-		if (this.camera.enabled && this.depthScales) {
-			label.alpha = labelDepthAlpha(this.depthScales[nodeId]);
-		} else {
+		const isHovered = nodeId === this.hoveredId;
+		const isNeighbor = this.hoveredId !== null && this.hoverNeighbors.has(nodeId);
+		if (isHovered) {
 			label.alpha = 1;
+			label.zIndex = 3;
+		} else if (isNeighbor) {
+			label.alpha = 0.96;
+			label.zIndex = 2;
+		} else if (this.camera.enabled && this.depthScales) {
+			label.alpha = labelDepthAlpha(this.depthScales[nodeId]) * (1 - HOVER_LABEL_DIM_FACTOR * this.hoverFocus);
+			label.zIndex = 1;
+		} else {
+			label.alpha = 1 - HOVER_LABEL_DIM_FACTOR * this.hoverFocus;
+			label.zIndex = 1;
 		}
 		// World-scaled labels shrink on zoom-out (quieter picture) but stop
 		// growing past ~1.4× their font size when zooming in deep; the
 		// alternative keeps constant screen size.
 		const viewScale = Math.max(this.viewport!.scale, 0.001);
-		label.scale.set(this.labelScaleWithZoom ? Math.min(1, 1.4 / viewScale) : 1 / viewScale);
+		const hoverScaleBoost = isHovered ? 1.08 : isNeighbor ? 1.02 : 1;
+		label.scale.set((this.labelScaleWithZoom ? Math.min(1, 1.4 / viewScale) : 1 / viewScale) * hoverScaleBoost);
 		label.visible = true;
 	}
 
@@ -2157,13 +2390,18 @@ export class GraphRenderer {
 		const visible: OverlayLabel[] = [];
 		const append = (id: LabelId, label: Text) => {
 			if (!label.visible || label.alpha <= 0.001) return;
+			let alpha = label.alpha;
+			if (typeof id === "number" && this.hoveredId !== null) {
+				if (id === this.hoveredId) alpha = 1;
+				else if (this.hoverNeighbors.has(id)) alpha = Math.max(alpha, 0.96);
+			}
 			visible.push({
 				id,
 				text: String(label.text),
 				x: label.x * scale + originX,
 				y: label.y * scale + originY,
 				scale: label.scale.x * scale,
-				alpha: label.alpha,
+				alpha,
 				weight: typeof id === "string" || emphasized.has(id) ? 600 : 500,
 			});
 		};
@@ -2225,10 +2463,316 @@ export class GraphRenderer {
 
 	private updateHoverNeighbors(): void {
 		this.hoverNeighbors.clear();
+		this.hoverOutNeighbors.clear();
+		this.hoverInNeighbors.clear();
 		if (this.hoveredId === null || !this.model) return;
 		for (const index of this.incidentEdges[this.hoveredId] ?? []) {
 			const { source, target } = this.model.edges[index];
-			this.hoverNeighbors.add(source === this.hoveredId ? target : source);
+			if (source === this.hoveredId && target !== this.hoveredId) {
+				this.hoverOutNeighbors.add(target);
+				this.hoverNeighbors.add(target);
+			} else if (target === this.hoveredId && source !== this.hoveredId) {
+				this.hoverInNeighbors.add(source);
+				this.hoverNeighbors.add(source);
+			}
+		}
+	}
+
+	private hoverIncomingColor(): number {
+		const isLight = this.host ? isLightTheme(this.host.ownerDocument) : false;
+		return isLight ? HOVER_INCOMING_COLOR_LIGHT : HOVER_INCOMING_COLOR_DARK;
+	}
+
+	private ensureHoverTextures(): { ring: Texture | null; spark: Texture | null } {
+		if (!this.hoverRingTexture || this.hoverRingTexture.destroyed) {
+			const renderer = this.app?.renderer;
+			if (!renderer?.generateTexture) return { ring: null, spark: null };
+			const ringG = new Graphics();
+			const r = 32;
+			const ringGrad = new FillGradient({
+				type: "radial",
+				center: { x: 0.5, y: 0.5 },
+				innerRadius: 0,
+				outerCenter: { x: 0.5, y: 0.5 },
+				outerRadius: 0.5,
+				textureSpace: "local",
+				colorStops: [
+					{ offset: 0, color: "rgba(255,255,255,0)" },
+					{ offset: 0.72, color: "rgba(255,255,255,0)" },
+					{ offset: 0.80, color: "rgba(255,255,255,0.92)" },
+					{ offset: 0.86, color: "rgba(255,255,255,0.92)" },
+					{ offset: 0.94, color: "rgba(255,255,255,0.12)" },
+					{ offset: 1, color: "rgba(255,255,255,0)" },
+				],
+			});
+			ringG.circle(r, r, r).fill(ringGrad);
+			this.hoverRingTexture = renderer.generateTexture({ target: ringG, resolution: 2 });
+			ringGrad.destroy();
+			ringG.destroy();
+		}
+		if (!this.hoverSparkTexture || this.hoverSparkTexture.destroyed) {
+			const renderer = this.app?.renderer;
+			if (!renderer?.generateTexture) return { ring: this.hoverRingTexture, spark: null };
+			const sparkG = new Graphics();
+			const r = 24;
+			const sparkGrad = new FillGradient({
+				type: "radial",
+				center: { x: 0.5, y: 0.5 },
+				innerRadius: 0,
+				outerCenter: { x: 0.5, y: 0.5 },
+				outerRadius: 0.5,
+				textureSpace: "local",
+				colorStops: [
+					{ offset: 0, color: "rgba(255,255,255,1)" },
+					{ offset: 0.25, color: "rgba(255,255,255,0.82)" },
+					{ offset: 0.55, color: "rgba(255,255,255,0.22)" },
+					{ offset: 1, color: "rgba(255,255,255,0)" },
+				],
+			});
+			sparkG.circle(r, r, r).fill(sparkGrad);
+			this.hoverSparkTexture = renderer.generateTexture({ target: sparkG, resolution: 2 });
+			sparkGrad.destroy();
+			sparkG.destroy();
+		}
+		return { ring: this.hoverRingTexture, spark: this.hoverSparkTexture };
+	}
+
+	private ensurePooledSprite(
+		pool: Sprite[],
+		layer: Container,
+		index: number,
+		texture: Texture,
+		x: number,
+		y: number,
+		size: number,
+		tint: number,
+		alpha: number,
+		blendMode: "normal" | "add" = "normal"
+	): void {
+		let sprite = pool[index];
+		if (!sprite) {
+			sprite = new Sprite(texture);
+			sprite.anchor.set(0.5);
+			pool[index] = sprite;
+			layer.addChild(sprite);
+		} else if (sprite.texture !== texture) {
+			sprite.texture = texture;
+		}
+		sprite.position.set(x, y);
+		sprite.setSize(size);
+		sprite.tint = tint;
+		sprite.alpha = alpha;
+		sprite.blendMode = blendMode;
+		sprite.visible = true;
+	}
+
+	private hideUnusedSprites(pool: Sprite[], usedCount: number): void {
+		for (let i = usedCount; i < pool.length; i++) {
+			pool[i].visible = false;
+		}
+	}
+
+	private startHoverFlow(origin: number | null): void {
+		if (
+			origin === null ||
+			this.explore !== null ||
+			this.presentationLinks !== null ||
+			!this.edgesVisible ||
+			this.hiddenMask?.[origin] === 1 ||
+			!this.model ||
+			(this._ownerWindow && typeof this._ownerWindow.matchMedia === "function" && prefersReducedMotion(this._ownerWindow))
+		) {
+			this.clearHoverFlow();
+			return;
+		}
+		const outgoingAll: number[] = [];
+		const incomingAll: number[] = [];
+		for (const edgeIndex of this.incidentEdges[origin] ?? []) {
+			const edge = this.model.edges[edgeIndex];
+			if (!edge) continue;
+			if (edge.source === origin && edge.target !== origin) outgoingAll.push(edgeIndex);
+			else if (edge.target === origin && edge.source !== origin) incomingAll.push(edgeIndex);
+		}
+		const outgoing = sampleEvenly(outgoingAll, HOVER_ANIM_OUT_LIMIT);
+		const incoming = sampleEvenly(incomingAll, HOVER_ANIM_IN_LIMIT);
+		if (outgoing.length === 0 && incoming.length === 0) {
+			this.clearHoverFlow();
+			return;
+		}
+		this.hoverFlow = {
+			origin,
+			outgoing,
+			incoming,
+			startedAt: this.frameNow(),
+		};
+		this.advanceHoverFlow();
+	}
+
+	private clearHoverFlow(invalidate = true): void {
+		if (this.hoverFlow === null && this.hoverFlowGraphics.clear) {
+			this.hoverFlowGraphics.clear();
+			this.hideUnusedSprites(this.hoverPulseSprites, 0);
+			return;
+		}
+		this.hoverFlow = null;
+		this.hoverFlowGraphics.clear();
+		this.hideUnusedSprites(this.hoverPulseSprites, 0);
+		if (invalidate) this.invalidate();
+	}
+
+	private advanceHoverFlow(): void {
+		const flow = this.hoverFlow;
+		if (!flow) {
+			this.hideUnusedSprites(this.hoverPulseSprites, 0);
+			return;
+		}
+		if (
+			this.explore !== null ||
+			this.presentationLinks !== null ||
+			!this.edgesVisible ||
+			this.paused ||
+			this.hoveredId !== flow.origin ||
+			this.hiddenMask?.[flow.origin] === 1 ||
+			!this.model ||
+			!this.colors ||
+			!this.positions
+		) {
+			this.clearHoverFlow(false);
+			return;
+		}
+
+		const g = this.hoverFlowGraphics;
+		g.clear();
+		const elapsed = cycleElapsed(this.frameNow() - flow.startedAt);
+		const invScale = 1 / Math.max(0.001, this.viewport?.scale ?? 1);
+		const isLight = this.host ? isLightTheme(this.host.ownerDocument) : false;
+		const sparkBlend: "normal" | "add" = isLight ? "normal" : "add";
+		const outColor = edgeColor(-1, -1, this.colors.nodeSelected, this.colors.label);
+		const inColor = this.hoverIncomingColor();
+		const headColor = isLight ? 0x0f172a : 0xffffff;
+		const { ring: ringTex, spark: sparkTex } = this.ensureHoverTextures();
+		let spriteIdx = 0;
+
+		// Outgoing: luminous accent comet gliding outward + expanding target ripple.
+		for (let i = 0; i < flow.outgoing.length; i++) {
+			const edgeIndex = flow.outgoing[i];
+			const edge = this.model.edges[edgeIndex];
+			if (!edge || !this.edgeMesh?.getEdgePath(edgeIndex, this.edgePath)) continue;
+			const phase = sampleOutgoingPhase(elapsed, staggerDelay(i, flow.outgoing.length));
+			const tid = edge.target;
+			const path = {
+				points: this.edgePath.points,
+				offset: this.edgePath.offset,
+				pointCount: this.edgePath.pointCount,
+				reversed: false,
+			};
+			if (phase.cometAlpha > 0.01) {
+				const tail = slicePackedPath(path, phase.cometTail, phase.cometHead, this.edgePulseScratch);
+				if (tail.length >= 4) {
+					this.tracePathOn(g, tail);
+					g.stroke({ color: outColor, alpha: 0.32 * phase.cometAlpha, width: 2.6 * invScale });
+					this.tracePathOn(g, tail);
+					g.stroke({ color: headColor, alpha: 0.85 * phase.cometAlpha, width: 0.9 * invScale });
+					const hx = tail[tail.length - 2];
+					const hy = tail[tail.length - 1];
+					if (sparkTex) {
+						this.ensurePooledSprite(
+							this.hoverPulseSprites, this.hoverPulseSpriteLayer, spriteIdx++,
+							sparkTex, hx, hy, 12 * invScale, outColor, 0.8 * phase.cometAlpha, sparkBlend
+						);
+						this.ensurePooledSprite(
+							this.hoverPulseSprites, this.hoverPulseSpriteLayer, spriteIdx++,
+							sparkTex, hx, hy, 5.5 * invScale, headColor, 0.9 * phase.cometAlpha, sparkBlend
+						);
+					}
+				}
+			}
+			if (phase.rippleAlpha > 0.01 && ringTex) {
+				const tx = this.positions[tid * 2];
+				const ty = this.positions[tid * 2 + 1];
+				const tDepth = this.camera.enabled && this.depthScales ? this.depthScales[tid] : 1;
+				const baseD = Math.max(7 * invScale, this.spriteDiameter(tid, tDepth, 1));
+				const rippleD = baseD + phase.ripple * 22 * invScale;
+				this.ensurePooledSprite(
+					this.hoverPulseSprites, this.hoverPulseSpriteLayer, spriteIdx++,
+					ringTex, tx, ty, rippleD, outColor, 0.6 * phase.rippleAlpha, sparkBlend
+				);
+			}
+		}
+
+		// Incoming: contracting source ring + twin inward beads + center absorption halo.
+		let maxArriveFlash = 0;
+		for (let i = 0; i < flow.incoming.length; i++) {
+			const edgeIndex = flow.incoming[i];
+			const edge = this.model.edges[edgeIndex];
+			if (!edge || !this.edgeMesh?.getEdgePath(edgeIndex, this.edgePath)) continue;
+			const phase = sampleIncomingPhase(elapsed, staggerDelay(i, flow.incoming.length));
+			const sid = edge.source;
+			const path = {
+				points: this.edgePath.points,
+				offset: this.edgePath.offset,
+				pointCount: this.edgePath.pointCount,
+				reversed: false,
+			};
+			if (phase.chargeAlpha > 0.01 && ringTex) {
+				const sx = this.positions[sid * 2];
+				const sy = this.positions[sid * 2 + 1];
+				const sDepth = this.camera.enabled && this.depthScales ? this.depthScales[sid] : 1;
+				const baseD = Math.max(7 * invScale, this.spriteDiameter(sid, sDepth, 1));
+				const chargeD = baseD + phase.charge * 20 * invScale;
+				this.ensurePooledSprite(
+					this.hoverPulseSprites, this.hoverPulseSpriteLayer, spriteIdx++,
+					ringTex, sx, sy, chargeD, inColor, 0.54 * phase.chargeAlpha, sparkBlend
+				);
+			}
+			if (phase.beadAlpha > 0.01 && phase.beads.length > 0 && sparkTex) {
+				for (let b = 0; b < phase.beads.length; b++) {
+					const pos = phase.beads[b];
+					const tail = slicePackedPath(path, Math.max(0, pos - 0.1), pos, this.edgePulseScratch);
+					if (tail.length >= 4) {
+						this.tracePathOn(g, tail);
+						g.stroke({ color: inColor, alpha: 0.24 * phase.beadAlpha * (b === 0 ? 1 : 0.7), width: 1.3 * invScale });
+					}
+					const pt = slicePackedPath(path, pos, pos, this.edgePulseScratch);
+					if (pt.length >= 2) {
+						const bx = pt[0];
+						const by = pt[1];
+						const d = (b === 0 ? 10.5 : 7.5) * invScale;
+						const alphaScale = b === 0 ? 1 : 0.7;
+						this.ensurePooledSprite(
+							this.hoverPulseSprites, this.hoverPulseSpriteLayer, spriteIdx++,
+							sparkTex, bx, by, d, inColor, 0.8 * phase.beadAlpha * alphaScale, sparkBlend
+						);
+						this.ensurePooledSprite(
+							this.hoverPulseSprites, this.hoverPulseSpriteLayer, spriteIdx++,
+							sparkTex, bx, by, d * 0.48, headColor, 0.85 * phase.beadAlpha * alphaScale, sparkBlend
+						);
+					}
+				}
+			}
+			if (phase.arriveFlash > maxArriveFlash) maxArriveFlash = phase.arriveFlash;
+		}
+
+		if (maxArriveFlash > 0.01 && ringTex) {
+			const ox = this.positions[flow.origin * 2];
+			const oy = this.positions[flow.origin * 2 + 1];
+			const oDepth = this.camera.enabled && this.depthScales ? this.depthScales[flow.origin] : 1;
+			const centerD = Math.max(12 * invScale, this.spriteDiameter(flow.origin, oDepth, emphasisBoost(true, false)) * 1.1);
+			this.ensurePooledSprite(
+				this.hoverPulseSprites, this.hoverPulseSpriteLayer, spriteIdx++,
+				ringTex, ox, oy, centerD + (1 - maxArriveFlash) * 14 * invScale, inColor, 0.48 * maxArriveFlash, sparkBlend
+			);
+		}
+
+		this.hideUnusedSprites(this.hoverPulseSprites, spriteIdx);
+		this.invalidate();
+	}
+
+	private tracePathOn(graphics: Graphics, points: readonly number[]): void {
+		if (points.length < 4) return;
+		graphics.moveTo(points[0], points[1]);
+		for (let i = 2; i < points.length; i += 2) {
+			graphics.lineTo(points[i], points[i + 1]);
 		}
 	}
 
@@ -2238,6 +2782,8 @@ export class GraphRenderer {
 		this.hoverEdgeOpacity = 0;
 		this.hoverEdgeGraphics.clear();
 		this.hoverNodeGraphics.clear();
+		this.clearHoverFlow(false);
+		this.hideUnusedSprites(this.hoverNodeSprites, 0);
 	}
 
 	private advanceHoverFocus(): void {
@@ -2386,48 +2932,114 @@ export class GraphRenderer {
 			!this.positions || !this.model || !this.colors) return;
 		const incident = this.incidentEdges[id];
 		if (!incident) return;
+		const scale = Math.max(0.001, this.viewport?.scale ?? 1);
+		const outColor = edgeColor(-1, -1, this.colors.nodeSelected, this.colors.label);
+		const inColor = this.hoverIncomingColor();
+		const outEdges: number[] = [];
+		const inEdges: number[] = [];
 		let count = 0;
 		for (const index of incident) {
-			if (!this.edgeMesh?.getEdgePath(index, this.edgePath)) continue;
-			this.traceEdge(graphics);
+			const edge = this.model.edges[index];
+			if (!edge || !this.edgeMesh?.getEdgePath(index, this.edgePath)) continue;
+			if (edge.source === id && edge.target !== id) outEdges.push(index);
+			else if (edge.target === id && edge.source !== id) inEdges.push(index);
 			if (++count >= HOVER_EDGE_LIMIT) break;
 		}
-		if (count > 0) graphics.stroke({
-			color: edgeColor(-1, -1, this.colors.nodeSelected, this.colors.label),
-			alpha: 0.93,
-			width: HOVER_EDGE_WIDTH_PX / Math.max(0.001, this.viewport?.scale ?? 1),
-		});
+		const drawGroup = (indices: readonly number[], color: number, outgoing: boolean) => {
+			if (indices.length === 0) return;
+			for (const index of indices) {
+				if (!this.edgeMesh?.getEdgePath(index, this.edgePath)) continue;
+				this.traceEdge(graphics);
+			}
+			graphics.stroke({ color, alpha: 0.16, width: HOVER_EDGE_GLOW_WIDTH_PX / scale });
+			for (const index of indices) {
+				if (!this.edgeMesh?.getEdgePath(index, this.edgePath)) continue;
+				this.traceEdge(graphics);
+			}
+			graphics.stroke({ color, alpha: 0.72, width: HOVER_EDGE_WIDTH_PX / scale });
+			if (indices.length <= 28) {
+				for (const index of indices) {
+					if (!this.edgeMesh?.getEdgePath(index, this.edgePath)) continue;
+					const { points, offset, pointCount } = this.edgePath;
+					if (pointCount < 2) continue;
+					const progress = (pointCount - 1) * 0.62;
+					const segment = Math.min(pointCount - 2, Math.floor(progress));
+					const pIdx = offset + segment * 2;
+					const dx = points[pIdx + 2] - points[pIdx];
+					const dy = points[pIdx + 3] - points[pIdx + 1];
+					const frac = progress - segment;
+					drawArrowTip(
+						graphics,
+						points[pIdx] + dx * frac,
+						points[pIdx + 1] + dy * frac,
+						dx,
+						dy,
+						color,
+						outgoing ? 0.72 : 0.68
+					);
+				}
+			}
+		};
+		drawGroup(outEdges, outColor, true);
+		drawGroup(inEdges, inColor, false);
 	}
 
-	/** Keep the local neighborhood legible even when node textures are tiny. */
+	/** Keep the local neighborhood legible with refined anti-aliased radial sprites. */
 	private redrawHoverNodes(): void {
-		const g = this.hoverNodeGraphics;
-		g.clear();
+		this.hoverNodeGraphics.clear();
 		const center = this.hoveredId;
-		if (center === null || this.explore || this.presentationLinks !== null || !this.positions || !this.colors) return;
-		const scale = Math.max(0.001, this.viewport?.scale ?? 1);
-		const halo = this.labelHalo;
-		const accent = edgeColor(-1, -1, this.colors.nodeSelected, this.colors.label);
+		if (center === null || this.explore || this.presentationLinks !== null || !this.positions || !this.colors) {
+			this.hideUnusedSprites(this.hoverNodeSprites, 0);
+			return;
+		}
+		const { ring: ringTex, spark: sparkTex } = this.ensureHoverTextures();
+		if (!ringTex || !sparkTex) {
+			this.hideUnusedSprites(this.hoverNodeSprites, 0);
+			return;
+		}
+		const invScale = 1 / Math.max(0.001, this.viewport?.scale ?? 1);
+		const isLight = this.host ? isLightTheme(this.host.ownerDocument) : false;
+		const blend: "normal" | "add" = isLight ? "normal" : "add";
+		const outColor = edgeColor(-1, -1, this.colors.nodeSelected, this.colors.label);
+		const inColor = this.hoverIncomingColor();
+		const centerStroke = isLight ? 0x0f172a : 0xffffff;
 		const visible = (id: number) => this.sprites[id]?.visible && this.hiddenMask?.[id] !== 1
 			&& (!this.camera.enabled || this.depthScales?.[id] !== 0);
 
+		let spriteIdx = 0;
 		let count = 0;
 		for (const id of this.hoverNeighbors) {
 			if (id === center || !visible(id)) continue;
-			const x = this.positions[id * 2], y = this.positions[id * 2 + 1];
-			const radius = Math.max(3.2 / scale, Math.min(7.5 / scale, this.projectedCoreRadii[id] || 0));
-			g.circle(x, y, radius).fill({ color: halo, alpha: 0.92 });
-			g.circle(x, y, radius).stroke({ color: accent, width: 1.45 / scale });
-			g.circle(x, y, 1.65 / scale).fill({ color: this.colors.label });
+			const x = this.positions[id * 2];
+			const y = this.positions[id * 2 + 1];
+			const isOut = this.hoverOutNeighbors.has(id);
+			const isIn = this.hoverInNeighbors.has(id);
+			const tint = isOut ? outColor : isIn ? inColor : outColor;
+			const radius = Math.max(4.5 * invScale, Math.min(9 * invScale, (this.projectedCoreRadii[id] || 0) + 2 * invScale));
+			this.ensurePooledSprite(
+				this.hoverNodeSprites, this.hoverNodeLayer, spriteIdx++,
+				sparkTex, x, y, radius * 2.8, tint, isLight ? 0.14 : 0.24, blend
+			);
+			this.ensurePooledSprite(
+				this.hoverNodeSprites, this.hoverNodeLayer, spriteIdx++,
+				ringTex, x, y, radius * 2.25, tint, isOut && isIn ? 0.72 : 0.56, "normal"
+			);
 			if (++count >= HOVER_EDGE_LIMIT) break;
 		}
-		if (!visible(center)) return;
-		const x = this.positions[center * 2], y = this.positions[center * 2 + 1];
-		const radius = Math.max(8 / scale, (this.projectedCoreRadii[center] || 0) + 3 / scale);
-		g.circle(x, y, radius + 3 / scale).fill({ color: accent, alpha: 0.23 });
-		g.circle(x, y, radius).fill({ color: halo, alpha: 0.90 });
-		g.circle(x, y, radius).stroke({ color: this.colors.label, width: 2 / scale });
-		g.circle(x, y, radius * 0.42).fill({ color: accent });
+		if (visible(center)) {
+			const x = this.positions[center * 2];
+			const y = this.positions[center * 2 + 1];
+			const radius = Math.max(7.5 * invScale, (this.projectedCoreRadii[center] || 0) + 3 * invScale);
+			this.ensurePooledSprite(
+				this.hoverNodeSprites, this.hoverNodeLayer, spriteIdx++,
+				sparkTex, x, y, radius * 3.4, outColor, isLight ? 0.16 : 0.28, blend
+			);
+			this.ensurePooledSprite(
+				this.hoverNodeSprites, this.hoverNodeLayer, spriteIdx++,
+				ringTex, x, y, radius * 2.2, centerStroke, 0.78, "normal"
+			);
+		}
+		this.hideUnusedSprites(this.hoverNodeSprites, spriteIdx);
 	}
 
 	private handlePointerMove = (event: PointerEvent): void => {
@@ -2516,7 +3128,7 @@ export class GraphRenderer {
 			this.hoveredId = nodeId;
 			this.hoverEdgeFrameAt = this.hoverFocusFrameAt = this.frameNow();
 			this.updateHoverNeighbors();
-			this.startEdgePulses(nodeId);
+			this.startHoverFlow(nodeId);
 			this.applyNodeTints();
 			this.applyNodeAlpha();
 			this.applyHoverSize();
@@ -2754,6 +3366,7 @@ export class GraphRenderer {
 		this.destroyed = true;
 		this.stopFrames();
 		this.clearEdgePulses(false);
+		this.clearHoverFlow(false);
 		this.clickDispatcher.cancel();
 		this.viewport?.destroy();
 		this.viewport = null;
@@ -2777,6 +3390,10 @@ export class GraphRenderer {
 		}
 		this.nodeTextureCache?.destroy();
 		this.nodeTextureCache = null;
+		if (this.hoverRingTexture && !this.hoverRingTexture.destroyed) this.hoverRingTexture.destroy(true);
+		this.hoverRingTexture = null;
+		if (this.hoverSparkTexture && !this.hoverSparkTexture.destroyed) this.hoverSparkTexture.destroy(true);
+		this.hoverSparkTexture = null;
 		this._ownerWindow = null;
 	}
 }

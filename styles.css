@@ -1496,3 +1496,178 @@
 .graph-insight-screensaver-title:empty {
 	visibility: hidden;
 }
+
+/* ── 0.13.0 glassmorphic surfaces, legend interactions, tooltip chips ── */
+.graph-insight-container {
+	--agv-surface: color-mix(in srgb, var(--background-secondary) 76%, transparent);
+	--agv-surface-strong: color-mix(in srgb, var(--background-secondary) 92%, transparent);
+	--agv-border: color-mix(in srgb, var(--background-modifier-border) 82%, transparent);
+	--agv-highlight: color-mix(in srgb, #ffffff 8%, transparent);
+	--agv-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 1px 0 var(--agv-highlight) inset;
+	--agv-radius-lg: 12px;
+	--agv-radius-md: 9px;
+	--agv-radius-sm: 6px;
+	--agv-transition: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme-light .graph-insight-container {
+	--agv-surface: color-mix(in srgb, var(--background-primary) 82%, transparent);
+	--agv-surface-strong: color-mix(in srgb, var(--background-primary) 95%, transparent);
+	--agv-highlight: color-mix(in srgb, #ffffff 55%, transparent);
+	--agv-shadow: 0 8px 26px rgba(15, 23, 42, 0.1), 0 1px 0 var(--agv-highlight) inset;
+}
+
+.graph-insight-overview[data-graph-scheme="aurora"] {
+	background:
+		radial-gradient(ellipse at 20% 72%, color-mix(in srgb, #0f766e 26%, var(--agv-sky)), transparent 58%),
+		radial-gradient(ellipse at 76% 24%, color-mix(in srgb, #818cf8 22%, var(--agv-sky)), transparent 60%),
+		var(--agv-sky);
+}
+
+.graph-insight-overview[data-graph-scheme="ink"] {
+	--agv-atmosphere: #475569;
+	--agv-horizon: #6366f1;
+}
+
+.graph-insight-panel,
+.graph-insight-legend,
+.graph-insight-timeline,
+.graph-insight-toolbar {
+	background: var(--agv-surface);
+	backdrop-filter: blur(14px) saturate(1.2);
+	-webkit-backdrop-filter: blur(14px) saturate(1.2);
+	border-color: var(--agv-border);
+	border-radius: var(--agv-radius-lg);
+	box-shadow: var(--agv-shadow);
+}
+
+.graph-insight-tooltip,
+.graph-insight-changes,
+.graph-insight-filter-menu,
+.graph-insight-suggest,
+.graph-insight-empty {
+	background: var(--agv-surface-strong);
+	backdrop-filter: blur(16px) saturate(1.25);
+	-webkit-backdrop-filter: blur(16px) saturate(1.25);
+	border-color: var(--agv-border);
+	border-radius: var(--agv-radius-md);
+	box-shadow: var(--agv-shadow);
+}
+
+button.graph-insight-legend-category {
+	width: 100%;
+	height: auto;
+	padding: 2px 4px;
+	margin: 0 -4px;
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	border-radius: var(--agv-radius-sm);
+	color: var(--text-normal);
+	text-align: left;
+	cursor: pointer;
+	transition: background var(--agv-transition);
+}
+
+button.graph-insight-legend-category:hover,
+button.graph-insight-legend-category:focus-visible {
+	background: var(--background-modifier-hover);
+}
+
+.graph-insight-legend-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.graph-insight-legend-count {
+	flex: 0 0 auto;
+	margin-left: auto;
+	padding-left: 8px;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+	font-size: var(--font-ui-smaller);
+}
+
+.graph-insight-tooltip-cluster {
+	display: inline-flex;
+	align-items: center;
+	margin-top: 3px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+}
+
+.graph-insight-tooltip-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: 999px;
+	border: 1px solid var(--agv-border);
+	background: color-mix(in srgb, var(--background-modifier-hover) 55%, transparent);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.graph-insight-container input[type="range"] {
+	-webkit-appearance: none;
+	appearance: none;
+	background: transparent;
+	cursor: pointer;
+}
+
+.graph-insight-container input[type="range"]::-webkit-slider-runnable-track {
+	height: 3px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--text-muted) 32%, transparent);
+}
+
+.graph-insight-container input[type="range"]::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 12px;
+	height: 12px;
+	margin-top: -4.5px;
+	border-radius: 50%;
+	background: var(--interactive-accent);
+	border: 2px solid var(--background-primary);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+	transition: transform var(--agv-transition), box-shadow var(--agv-transition);
+}
+
+.graph-insight-container input[type="range"]:hover::-webkit-slider-thumb,
+.graph-insight-container input[type="range"]:focus-visible::-webkit-slider-thumb {
+	transform: scale(1.16);
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--interactive-accent) 24%, transparent);
+}
+
+.graph-insight-panel::-webkit-scrollbar,
+.graph-insight-legend::-webkit-scrollbar,
+.graph-insight-filter-list::-webkit-scrollbar,
+.graph-insight-suggest::-webkit-scrollbar {
+	width: 6px;
+}
+
+.graph-insight-panel::-webkit-scrollbar-thumb,
+.graph-insight-legend::-webkit-scrollbar-thumb,
+.graph-insight-filter-list::-webkit-scrollbar-thumb,
+.graph-insight-suggest::-webkit-scrollbar-thumb {
+	background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+	border-radius: 999px;
+}
+
+.graph-insight-panel::-webkit-scrollbar-track,
+.graph-insight-legend::-webkit-scrollbar-track,
+.graph-insight-filter-list::-webkit-scrollbar-track,
+.graph-insight-suggest::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.graph-insight-container {
+		--agv-transition: 0ms;
+	}
+}

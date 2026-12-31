@@ -9,6 +9,9 @@ const DEFAULT_FOCAL = 900;
  *  Growth is NOT capped before that — swelling into the screen and then
  *  dissolving is what makes motion read as flying through, not sticking. */
 const NEAR_PLANE = 40;
+/** Minimum eye-space depth when zooming toward a specific node, matching
+ *  NEAR_FADE_START + NEAR_FADE_LENGTH so the target note stays fully opaque. */
+const MIN_TARGET_EYE_DEPTH = 240;
 
 export class Camera3D {
 	enabled = true;
@@ -119,6 +122,45 @@ export class Camera3D {
 		this.px += fx * distance;
 		this.py += fy * distance;
 		this.pz += fz * distance;
+	}
+
+	/**
+	 * Fly along the 3D ray connecting the camera eye to (targetX, targetY, targetZ).
+	 * Moving straight along this ray keeps the hovered note pinned under the
+	 * cursor in screen space while smoothly bringing the orbit pivot closer.
+	 */
+	flyToward(targetX: number, targetY: number, targetZ: number, distance: number): void {
+		const [fx, fy, fz] = this.forward();
+		const ex = this.px - fx * this.focal;
+		const ey = this.py - fy * this.focal;
+		const ez = this.pz - fz * this.focal;
+		const vx = targetX - ex;
+		const vy = targetY - ey;
+		const vz = targetZ - ez;
+		const dist = Math.hypot(vx, vy, vz);
+		const eyeDepth = vx * fx + vy * fy + vz * fz;
+		if (dist < 1e-6 || eyeDepth <= NEAR_PLANE) {
+			this.fly(distance);
+			return;
+		}
+		let step: number;
+		if (distance > 0) {
+			const maxStep = eyeDepth > MIN_TARGET_EYE_DEPTH
+				? dist * (1 - MIN_TARGET_EYE_DEPTH / eyeDepth)
+				: 0;
+			step = Math.min(distance, dist * 0.25, maxStep);
+		} else {
+			step = distance;
+		}
+		this.px += (vx / dist) * step;
+		this.py += (vy / dist) * step;
+		this.pz += (vz / dist) * step;
+		if (step > 0) {
+			const blend = Math.min(1, step / dist);
+			this.tx += (targetX - this.tx) * blend;
+			this.ty += (targetY - this.ty) * blend;
+			this.tz += (targetZ - this.tz) * blend;
+		}
 	}
 
 	/**

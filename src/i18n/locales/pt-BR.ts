@@ -156,6 +156,8 @@ export const ptBR: Translation = {
 	"scale.neon": "Neon ✨",
 	"scale.solar": "Solar",
 	"scale.pastel": "Pastel",
+	"scale.aurora": "Aurora ✨",
+	"scale.ink": "Tinta",
 
 	"search.placeholder": "Buscar: palavra, path: tag: content: opened:>10 -excluir…",
 	"search.savePreset": "Salvar o filtro como predefinição",
@@ -234,10 +236,12 @@ export const ptBR: Translation = {
 	"legend.min": "mín",
 	"legend.max": "máx",
 	"legend.more": "e mais {count}…",
+	"legend.zoomHint": "Clique para dar zoom no grupo",
 
 	"tooltip.opens": "Aberturas: {total} (30 d: {recent})",
 	"tooltip.links": "Links: ← {inbound} · → {outbound}",
 	"tooltip.edited": "Editada: {date}",
+	"tooltip.cluster": "Cluster: {name}",
 
 	"focus.status": "Foco: {name} · profundidade {depth} · {count} nós",
 	"focus.exit": "Esc",

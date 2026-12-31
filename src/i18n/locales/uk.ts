@@ -156,6 +156,8 @@ export const uk: Translation = {
 	"scale.neon": "Неон ✨",
 	"scale.solar": "Сонце",
 	"scale.pastel": "Пастель",
+	"scale.aurora": "Аврора ✨",
+	"scale.ink": "Чорнило",
 
 	"search.placeholder": "Пошук: слово, path: tag: content: opened:>10 -виключити…",
 	"search.savePreset": "Зберегти фільтр як пресет",
@@ -234,10 +236,12 @@ export const uk: Translation = {
 	"legend.min": "мін",
 	"legend.max": "макс",
 	"legend.more": "і ще {count}…",
+	"legend.zoomHint": "Натисніть, щоб наблизити групу",
 
 	"tooltip.opens": "Відкриттів: {total} (за 30 дн.: {recent})",
 	"tooltip.links": "Зв'язки: ← {inbound} · → {outbound}",
 	"tooltip.edited": "Змінено: {date}",
+	"tooltip.cluster": "Кластер: {name}",
 
 	"focus.status": "Фокус: {name} · глибина {depth} · вузлів: {count}",
 	"focus.exit": "Esc",

@@ -76,10 +76,18 @@ export class TooltipController {
 			if (node.kind !== "unresolved") meta.createDiv({
 				text: t("tooltip.edited", { date: new Date(facts.mtime).toLocaleDateString() }),
 			});
+			if (facts.cluster) {
+				meta.createDiv({
+					cls: "graph-insight-tooltip-cluster",
+					text: t("tooltip.cluster", { name: facts.cluster }),
+				});
+			}
 			const channels = this.plugin.settings.panel.channels;
-			const encoding = this.tooltip.createDiv({ cls: "graph-insight-tooltip-encoding" });
-			if (channels.size) encoding.createSpan({ text: `${t("appearance.size")}: ${metricLabel(channels.size)}` });
-			if (channels.color) encoding.createSpan({ text: `${t("appearance.color")}: ${metricLabel(channels.color)}` });
+			if (channels.size || channels.color) {
+				const encoding = this.tooltip.createDiv({ cls: "graph-insight-tooltip-encoding" });
+				if (channels.size) encoding.createSpan({ cls: "graph-insight-tooltip-chip", text: `${t("appearance.size")}: ${metricLabel(channels.size)}` });
+				if (channels.color) encoding.createSpan({ cls: "graph-insight-tooltip-chip", text: `${t("appearance.color")}: ${metricLabel(channels.color)}` });
+			}
 		}
 		this.tooltip.show();
 		this.positionTooltip();

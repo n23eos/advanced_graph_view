@@ -38,41 +38,98 @@ interface ClusterForce {
 	setStrength(strength: number): void;
 }
 
+const MAX_DENSE_GROUP_ID = 65536;
+
 /** Custom d3 force: nudges every node toward the centroid of its group so that
  *  same-tag / same-folder notes gather into clumps. Group id < 0 = ungrouped. */
 function createClusterForce(): ClusterForce {
 	let nodes: SimNode[] = [];
 	let groups: Int32Array | null = null;
 	let strength = 0.12;
+	let useArrays = false;
+	let sumX = new Float64Array(0);
+	let sumY = new Float64Array(0);
+	let sumZ = new Float64Array(0);
+	let counts = new Int32Array(0);
+	const mapSumX = new Map<number, number>();
+	const mapSumY = new Map<number, number>();
+	const mapSumZ = new Map<number, number>();
+	const mapCount = new Map<number, number>();
 
 	const force = ((alpha: number) => {
 		if (!groups) return;
-		const sumX = new Map<number, number>();
-		const sumY = new Map<number, number>();
-		const sumZ = new Map<number, number>();
-		const count = new Map<number, number>();
-		for (const n of nodes) {
-			const g = groups[n.id];
-			if (g < 0) continue;
-			sumX.set(g, (sumX.get(g) ?? 0) + (n.x ?? 0));
-			sumY.set(g, (sumY.get(g) ?? 0) + (n.y ?? 0));
-			sumZ.set(g, (sumZ.get(g) ?? 0) + (n.z ?? 0));
-			count.set(g, (count.get(g) ?? 0) + 1);
-		}
 		const k = strength * alpha;
-		for (const n of nodes) {
+		if (useArrays) {
+			sumX.fill(0);
+			sumY.fill(0);
+			sumZ.fill(0);
+			counts.fill(0);
+			for (let i = 0; i < nodes.length; i++) {
+				const n = nodes[i];
+				const g = groups[n.id];
+				if (g < 0) continue;
+				sumX[g] += n.x ?? 0;
+				sumY[g] += n.y ?? 0;
+				sumZ[g] += n.z ?? 0;
+				counts[g]++;
+			}
+			for (let i = 0; i < nodes.length; i++) {
+				const n = nodes[i];
+				const g = groups[n.id];
+				if (g < 0) continue;
+				const c = counts[g];
+				if (c < 2) continue;
+				n.vx = (n.vx ?? 0) + (sumX[g] / c - (n.x ?? 0)) * k;
+				n.vy = (n.vy ?? 0) + (sumY[g] / c - (n.y ?? 0)) * k;
+				if (n.z !== undefined) n.vz = (n.vz ?? 0) + (sumZ[g] / c - (n.z ?? 0)) * k;
+			}
+			return;
+		}
+		mapSumX.clear();
+		mapSumY.clear();
+		mapSumZ.clear();
+		mapCount.clear();
+		for (let i = 0; i < nodes.length; i++) {
+			const n = nodes[i];
 			const g = groups[n.id];
 			if (g < 0) continue;
-			const c = count.get(g) ?? 0;
+			mapSumX.set(g, (mapSumX.get(g) ?? 0) + (n.x ?? 0));
+			mapSumY.set(g, (mapSumY.get(g) ?? 0) + (n.y ?? 0));
+			mapSumZ.set(g, (mapSumZ.get(g) ?? 0) + (n.z ?? 0));
+			mapCount.set(g, (mapCount.get(g) ?? 0) + 1);
+		}
+		for (let i = 0; i < nodes.length; i++) {
+			const n = nodes[i];
+			const g = groups[n.id];
+			if (g < 0) continue;
+			const c = mapCount.get(g) ?? 0;
 			if (c < 2) continue;
-			n.vx = (n.vx ?? 0) + ((sumX.get(g)! / c) - (n.x ?? 0)) * k;
-			n.vy = (n.vy ?? 0) + ((sumY.get(g)! / c) - (n.y ?? 0)) * k;
-			if (n.z !== undefined) n.vz = (n.vz ?? 0) + ((sumZ.get(g)! / c) - (n.z ?? 0)) * k;
+			n.vx = (n.vx ?? 0) + ((mapSumX.get(g)! / c) - (n.x ?? 0)) * k;
+			n.vy = (n.vy ?? 0) + ((mapSumY.get(g)! / c) - (n.y ?? 0)) * k;
+			if (n.z !== undefined) n.vz = (n.vz ?? 0) + ((mapSumZ.get(g)! / c) - (n.z ?? 0)) * k;
 		}
 	}) as ClusterForce;
 
 	force.initialize = (n: SimNode[]) => { nodes = n; };
-	force.setGroups = (g: Int32Array | null) => { groups = g; };
+	force.setGroups = (g: Int32Array | null) => {
+		groups = g;
+		useArrays = false;
+		if (!g || g.length === 0) return;
+		let maxGroup = -1;
+		for (let i = 0; i < g.length; i++) {
+			if (g[i] > maxGroup) maxGroup = g[i];
+		}
+		if (maxGroup >= 0 && maxGroup <= MAX_DENSE_GROUP_ID) {
+			const needed = maxGroup + 1;
+			if (sumX.length < needed) {
+				sumX = new Float64Array(needed);
+				sumY = new Float64Array(needed);
+				sumZ = new Float64Array(needed);
+				counts = new Int32Array(needed);
+			}
+			useArrays = true;
+		}
+	};
 	force.setStrength = (s: number) => { strength = s; };
 	return force;
 }

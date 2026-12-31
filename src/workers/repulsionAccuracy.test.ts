@@ -47,5 +47,14 @@ describe("repulsionTheta", () => {
 
 	test("dragging keeps the existing repulsion accuracy", () => {
 		expect(repulsionTheta(0.3, 5_000, 3, true)).toBe(repulsionTheta(0.3));
+		expect(repulsionTheta(0.3, 25_000, 3, true)).toBe(repulsionTheta(0.3));
+	});
+
+	test("uses coarser early repulsion for extra-large 3D layouts and still settles accurately", () => {
+		expect(repulsionTheta(1, 20_000, 3)).toBeGreaterThan(repulsionTheta(1, 5_000, 3));
+		expect(repulsionTheta(0.1, 20_000, 3)).toBeGreaterThan(repulsionTheta(0.1, 5_000, 3));
+		expect(repulsionTheta(0.03, 20_000, 3)).toBeGreaterThan(repulsionTheta(0.03, 5_000, 3));
+		expect(repulsionTheta(0.01, 20_000, 3)).toBe(SETTLED_THETA);
+		expect(repulsionTheta(1, 20_000, 2)).toBe(repulsionTheta(1));
 	});
 });

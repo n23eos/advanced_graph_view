@@ -37,15 +37,21 @@ const LARGE_3D_WARM_THETA = 1.2;
 const LARGE_3D_COOL_ALPHA = 0.02;
 const LARGE_3D_COOL_THETA = 0.9;
 
+const XLARGE_3D_NODE_COUNT = 20_000;
+const XLARGE_3D_HOT_THETA = 1.8;
+const XLARGE_3D_WARM_THETA = 1.35;
+const XLARGE_3D_COOL_THETA = 1.0;
+
 export function repulsionTheta(
 	alpha: number,
 	nodeCount = 0,
 	dimensions: 2 | 3 = 2,
 	interactive = false
 ): number {
+	const xlarge3D = !interactive && dimensions === 3 && nodeCount >= XLARGE_3D_NODE_COUNT;
 	const large3D = !interactive && dimensions === 3 && nodeCount >= LARGE_3D_NODE_COUNT;
-	if (alpha > HOT_ALPHA) return large3D ? LARGE_3D_HOT_THETA : HOT_THETA;
-	if (alpha > WARM_ALPHA) return large3D ? LARGE_3D_WARM_THETA : WARM_THETA;
-	if (large3D && alpha > LARGE_3D_COOL_ALPHA) return LARGE_3D_COOL_THETA;
+	if (alpha > HOT_ALPHA) return xlarge3D ? XLARGE_3D_HOT_THETA : large3D ? LARGE_3D_HOT_THETA : HOT_THETA;
+	if (alpha > WARM_ALPHA) return xlarge3D ? XLARGE_3D_WARM_THETA : large3D ? LARGE_3D_WARM_THETA : WARM_THETA;
+	if (large3D && alpha > LARGE_3D_COOL_ALPHA) return xlarge3D ? XLARGE_3D_COOL_THETA : LARGE_3D_COOL_THETA;
 	return SETTLED_THETA;
 }

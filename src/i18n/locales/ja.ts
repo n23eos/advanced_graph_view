@@ -156,6 +156,8 @@ export const ja: Translation = {
 	"scale.neon": "ネオン ✨",
 	"scale.solar": "太陽",
 	"scale.pastel": "パステル",
+	"scale.aurora": "オーロラ ✨",
+	"scale.ink": "インク",
 
 	"search.placeholder": "検索：語句、path: tag: content: opened:>10 -除外…",
 	"search.savePreset": "フィルタをプリセットとして保存",
@@ -234,10 +236,12 @@ export const ja: Translation = {
 	"legend.min": "最小",
 	"legend.max": "最大",
 	"legend.more": "他 {count} 件…",
+	"legend.zoomHint": "クリックしてグループにズーム",
 
 	"tooltip.opens": "開いた回数：{total}（30 日：{recent}）",
 	"tooltip.links": "リンク：← {inbound} · → {outbound}",
 	"tooltip.edited": "更新：{date}",
+	"tooltip.cluster": "クラスター：{name}",
 
 	"focus.status": "フォーカス：{name} · 深さ {depth} · {count} ノード",
 	"focus.exit": "Esc",
