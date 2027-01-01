@@ -84,6 +84,7 @@ export const uk: Translation = {
 	"folders.overrides": "Color overrides",
 	"folders.overridesHint": "Folder=#rrggbb; ...",
 	"labels.hoverOnly": "Only on hover",
+	"labels.overviewLabels": "Підписи хабів і папок у загальному вигляді",
 	"labels.hubs": "Hub labels",
 	"labels.fadeMs": "Fade duration (ms)",
 	"labels.rank": "Label ranking",
@@ -93,7 +94,7 @@ export const uk: Translation = {
 
 	"view3d.enabled": "Режим 3D",
 	"view3d.depth": "Глибина",
-	"view3d.depth.physics": "Фізика (сфера)",
+	"view3d.depth.physics": "Фізика",
 	"view3d.depth.cluster": "Кластери (шари)",
 	"view3d.depth.age": "Вік",
 	"view3d.focal": "Перспектива",
@@ -156,6 +157,9 @@ export const uk: Translation = {
 	"scale.neon": "Неон ✨",
 	"scale.solar": "Сонце",
 	"scale.pastel": "Пастель",
+	"scale.atlas": "Атлас",
+	"scale.ember": "Ембер",
+	"scale.aurora": "Аврора",
 
 	"search.placeholder": "Пошук: слово, path: tag: content: opened:>10 -виключити…",
 	"search.savePreset": "Зберегти фільтр як пресет",
@@ -200,6 +204,8 @@ export const uk: Translation = {
 	"timeline.created": "Створені",
 	"timeline.modified": "Змінені",
 
+	"tool.hand": "Рука",
+	"tool.hand.hint": "Перетягуйте граф для навігації",
 	"tool.open": "Відкрити",
 	"tool.open.hint": "Клік відкриває нотатку",
 	"tool.links": "Зв'язки",

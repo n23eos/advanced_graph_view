@@ -84,6 +84,7 @@ export const zh: Translation = {
 	"folders.overrides": "Color overrides",
 	"folders.overridesHint": "Folder=#rrggbb; ...",
 	"labels.hoverOnly": "Only on hover",
+	"labels.overviewLabels": "在总览中显示中心节点和文件夹标签",
 	"labels.hubs": "Hub labels",
 	"labels.fadeMs": "Fade duration (ms)",
 	"labels.rank": "Label ranking",
@@ -93,7 +94,7 @@ export const zh: Translation = {
 
 	"view3d.enabled": "3D 模式",
 	"view3d.depth": "深度",
-	"view3d.depth.physics": "物理（球体）",
+	"view3d.depth.physics": "物理",
 	"view3d.depth.cluster": "聚类（分层）",
 	"view3d.depth.age": "年龄",
 	"view3d.focal": "透视",
@@ -156,6 +157,9 @@ export const zh: Translation = {
 	"scale.neon": "霓虹 ✨",
 	"scale.solar": "日光",
 	"scale.pastel": "柔和",
+	"scale.atlas": "Atlas",
+	"scale.ember": "Ember",
+	"scale.aurora": "Aurora",
 
 	"search.placeholder": "搜索：词语、path: tag: content: opened:>10 -排除…",
 	"search.savePreset": "将筛选保存为预设",
@@ -200,6 +204,8 @@ export const zh: Translation = {
 	"timeline.created": "创建时间",
 	"timeline.modified": "修改时间",
 
+	"tool.hand": "抓手",
+	"tool.hand.hint": "拖动以浏览关系图",
 	"tool.open": "打开",
 	"tool.open.hint": "点击打开笔记",
 	"tool.links": "链接",

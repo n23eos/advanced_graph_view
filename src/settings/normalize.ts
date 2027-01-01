@@ -45,7 +45,8 @@ export function normalizeLayoutRule(value: unknown): LayoutRule {
 /** Deep-merge a saved panel over the defaults so panels written by older
  *  versions pick up newly added fields. */
 export function normalizePanel(raw: unknown): PanelState {
-	const saved = asObject(raw) as Partial<PanelState>;
+	const saved = { ...asObject(raw) } as Partial<PanelState> & { graphSkin?: unknown };
+	delete saved.graphSkin;
 	const base = DEFAULT_SETTINGS.panel;
 	const savedChannels = asObject(saved.channels);
 	return {
@@ -77,6 +78,7 @@ function normalizeLabelOptions(raw: unknown, base: PanelState["labels"]): PanelS
 		...saved,
 		hoverOnly: typeof saved.hoverOnly === "boolean"
 			? saved.hoverOnly : DEFAULT_LABEL_APPEARANCE.hoverOnly,
+		overviewLabels: saved.overviewLabels === true,
 		hubs: normalizeNumber(saved.hubs, DEFAULT_LABEL_APPEARANCE.hubs, 0, 64, true),
 		fadeMs: normalizeNumber(saved.fadeMs, DEFAULT_LABEL_APPEARANCE.fadeMs, 0, 2000, true),
 		rank: saved.rank === "degree" || saved.rank === "pagerank"
@@ -182,11 +184,13 @@ export function normalizeViewPresets(raw: unknown): ViewPreset[] {
 	const presets: ViewPreset[] = [];
 	for (const row of raw) {
 		if (!isObject(row) || typeof row.name !== "string" || !isObject(row.panel)) continue;
+		const { overview, ...saved } = row;
 		const panel = normalizePanel(row.panel);
 		presets.push({
-			...(row as unknown as ViewPreset),
+			...(saved as unknown as ViewPreset),
 			panel,
 			appearance: normalizeGraphAppearance(row.appearance, panel, "legacy")!,
+			...(typeof overview === "boolean" ? { overview } : {}),
 		});
 	}
 	return presets;

@@ -27,6 +27,7 @@ export interface PresetActionsDeps {
 	getViewPresets(): ViewPreset[];
 	getPanelState(): PanelState;
 	getGraphAppearance(): GraphAppearance;
+	setOverview(enabled: boolean): void;
 	setGraphAppearance(appearance: GraphAppearance): void;
 	saveViewPresets(presets: ViewPreset[]): Promise<void>;
 	setViewPresets(presets: readonly ViewPreset[]): void;
@@ -112,6 +113,7 @@ export class PresetActions {
 		this.deps.setGraphAppearance(
 			preset.appearance ?? createGraphAppearance(preset.panel, "legacy")
 		);
+		if (preset.overview !== undefined) this.deps.setOverview(preset.overview);
 		await this.deps.updatePanelState(() => preset.panel);
 		new Notice(t("notice.presetApplied", { name: presetDisplayName(preset) }));
 	}

@@ -84,6 +84,7 @@ export const es: Translation = {
 	"folders.overrides": "Color overrides",
 	"folders.overridesHint": "Folder=#rrggbb; ...",
 	"labels.hoverOnly": "Only on hover",
+	"labels.overviewLabels": "Etiquetas de nodos centrales y carpetas en la vista general",
 	"labels.hubs": "Hub labels",
 	"labels.fadeMs": "Fade duration (ms)",
 	"labels.rank": "Label ranking",
@@ -93,7 +94,7 @@ export const es: Translation = {
 
 	"view3d.enabled": "Modo 3D",
 	"view3d.depth": "Profundidad",
-	"view3d.depth.physics": "Física (esfera)",
+	"view3d.depth.physics": "Física",
 	"view3d.depth.cluster": "Clúster (capas)",
 	"view3d.depth.age": "Antigüedad",
 	"view3d.focal": "Perspectiva",
@@ -156,6 +157,9 @@ export const es: Translation = {
 	"scale.neon": "Neón ✨",
 	"scale.solar": "Solar",
 	"scale.pastel": "Pastel",
+	"scale.atlas": "Atlas",
+	"scale.ember": "Ember",
+	"scale.aurora": "Aurora",
 
 	"search.placeholder": "Buscar: palabra, path: tag: content: opened:>10 -excluir…",
 	"search.savePreset": "Guardar el filtro como ajuste",
@@ -200,6 +204,8 @@ export const es: Translation = {
 	"timeline.created": "Creadas",
 	"timeline.modified": "Modificadas",
 
+	"tool.hand": "Mano",
+	"tool.hand.hint": "Arrastra para recorrer el grafo",
 	"tool.open": "Abrir",
 	"tool.open.hint": "El clic abre la nota",
 	"tool.links": "Enlaces",

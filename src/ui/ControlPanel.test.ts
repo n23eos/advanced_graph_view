@@ -109,6 +109,13 @@ describe("node style", () => {
 	});
 });
 
+test.each(["simple", "expert"] as const)("%s mode provides direct appearance controls", (mode) => {
+	const { host } = build(DEFAULT_3D_PANEL, mode);
+	expect(host.querySelector('select[aria-label="Visual skin"]')).toBeNull();
+	expect(sliderAfter(rowByLabel(host, "Node size")).disabled).toBe(false);
+	expect(sliderAfter(rowByLabel(host, "Thickness")).disabled).toBe(false);
+});
+
 describe("build 3 appearance controls", () => {
 	test("shows saved label, edge, folder and glow values", () => {
 		const state = {

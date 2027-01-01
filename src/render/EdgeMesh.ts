@@ -560,7 +560,12 @@ export class EdgeMesh {
 		const indexBuffer = this.geometry.indexBuffer;
 		// Texture.WHITE and the default shader belong to Pixi, not this mesh.
 		this.mesh.destroy({ texture: false, textureSource: false });
-		this.edgeTexture?.destroy(true);
+		if (this.edgeTexture) {
+			// The shared mesh shader still observes the last rendered source.
+			// Unload its GPU data without destroying the shader's bind group.
+			this.edgeTexture.source.unload();
+			this.edgeTexture.destroy();
+		}
 		// Pixi's Geometry.destroy(true) destroys the index buffer twice.
 		this.geometry.destroy(false);
 		for (const buffer of buffers) {

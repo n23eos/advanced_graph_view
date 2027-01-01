@@ -523,6 +523,10 @@ export function createLayoutEngine(
 						clearDragFollow();
 						running = false;
 						stopTimer();
+						if (!wasDisabled && simulation) {
+							const positions = snapshotPositions();
+							post({ type: "tick", positions, alpha: 0 }, [positions.buffer]);
+						}
 					} else if (wasDisabled && simulation) {
 						simulation.alpha(Math.max(simulation.alpha(), 0.3));
 						if (!running) startTimer(FRAME_INTERVAL_MS);

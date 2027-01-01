@@ -84,6 +84,7 @@ export const ja: Translation = {
 	"folders.overrides": "Color overrides",
 	"folders.overridesHint": "Folder=#rrggbb; ...",
 	"labels.hoverOnly": "Only on hover",
+	"labels.overviewLabels": "全体表示でハブとフォルダーのラベルを表示",
 	"labels.hubs": "Hub labels",
 	"labels.fadeMs": "Fade duration (ms)",
 	"labels.rank": "Label ranking",
@@ -93,7 +94,7 @@ export const ja: Translation = {
 
 	"view3d.enabled": "3D モード",
 	"view3d.depth": "奥行き",
-	"view3d.depth.physics": "物理演算（球状）",
+	"view3d.depth.physics": "物理演算",
 	"view3d.depth.cluster": "クラスタ（層）",
 	"view3d.depth.age": "経過時間",
 	"view3d.focal": "パース",
@@ -156,6 +157,9 @@ export const ja: Translation = {
 	"scale.neon": "ネオン ✨",
 	"scale.solar": "太陽",
 	"scale.pastel": "パステル",
+	"scale.atlas": "Atlas",
+	"scale.ember": "Ember",
+	"scale.aurora": "Aurora",
 
 	"search.placeholder": "検索：語句、path: tag: content: opened:>10 -除外…",
 	"search.savePreset": "フィルタをプリセットとして保存",
@@ -200,6 +204,8 @@ export const ja: Translation = {
 	"timeline.created": "作成日",
 	"timeline.modified": "更新日",
 
+	"tool.hand": "手のひら",
+	"tool.hand.hint": "ドラッグしてグラフ内を移動",
 	"tool.open": "開く",
 	"tool.open.hint": "クリックでノートを開く",
 	"tool.links": "リンク",

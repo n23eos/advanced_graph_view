@@ -287,6 +287,7 @@ export class GraphInsightView extends ItemView {
 			getViewPresets: () => this.plugin.settings.viewPresets,
 			getPanelState: () => this.effectivePanelState,
 			getGraphAppearance: () => this.currentAppearance,
+			setOverview: (enabled) => this.setOverview(enabled),
 			setGraphAppearance: (appearance) => {
 				this.appearance = appearance;
 				this.applyRendererAppearance();
@@ -450,12 +451,22 @@ export class GraphInsightView extends ItemView {
 	}
 
 	private applyRendererAppearance(): void {
-		applyRendererAppearanceFlag(this.renderer, this.currentAppearance, this.overview);
+		const panel = this.effectivePanelState;
+		applyRendererAppearanceFlag(
+			this.renderer,
+			createGraphAppearance(panel, this.currentAppearance.mode),
+			this.overview
+		);
 		this.cameraWidget?.setOverview(this.overview);
 	}
 
 	toggleOverview(): void {
-		this.overview = !this.overview;
+		this.setOverview(!this.overview);
+	}
+
+	private setOverview(enabled: boolean): void {
+		if (enabled === this.overview) return;
+		this.overview = enabled;
 		this.panel?.setDisplayMode(this.renderer?.camera.enabled ?? this.effectivePanelState.view3d.enabled,
 			this.overview || this.currentAppearance.mode === "modern", this.exploreOverride);
 		this.applyRendererAppearance();
@@ -676,7 +687,7 @@ export class GraphInsightView extends ItemView {
 			},
 			onNodeClick: (nodeId, event) => this.handleNodeClick(nodeId, event),
 			// F-02: a double-click enters Focus around the node and never opens
-			// the note — the same under every cursor tool. Explore keeps its own
+			// the note. Explore keeps its own
 			// semantics: one transition, never two.
 			onNodeDoubleClick: (nodeId) => {
 				if (this.isExploring) {
@@ -702,6 +713,11 @@ export class GraphInsightView extends ItemView {
 				this.pinnedNodes.add(nodeId);
 				this.layout?.dragEnd();
 				this.savePositionsDebounced();
+				// GraphRenderer clears its drag id after this callback. Retry a mode
+				// switch on the next microtask if it was deferred during the drag.
+				queueMicrotask(() => {
+					if (!this.closing) this.apply3D(this.effectivePanelState, true);
+				});
 			},
 			onExploreAim: (nodeId, clientX, clientY) => {
 				if (this.screensaver) return;
@@ -715,6 +731,7 @@ export class GraphInsightView extends ItemView {
 		this.applyRendererAppearance();
 		try {
 			await renderer.init(container, this.plugin.settings.renderScale);
+			if (this.cursorTool === "hand") renderer.setHandMode(true);
 		} catch (error) {
 			renderer.destroy();
 			if (this.renderer === renderer) this.renderer = null;
@@ -850,6 +867,8 @@ export class GraphInsightView extends ItemView {
 			{
 				onToolChange: (tool) => {
 					this.cursorTool = tool;
+					this.renderer?.setHandMode(tool === "hand");
+					if (tool === "hand") this.nativeHoverPreview?.clear();
 					this.pathAnchor = null;
 					// A drawn route belongs to the path tool; leaving it behind
 					// would mark links the current tool knows nothing about.
@@ -1737,11 +1756,12 @@ export class GraphInsightView extends ItemView {
 			this.changesHighlight = null;
 			this.changesData = null;
 			if (this.changesPanel?.isShown) void this.refreshChanges();
+			const renderState = this.runtimePanelState(panelState);
 			this.renderer.setLabelOptions(
-				panelState.labels.show, panelState.labels.fontSize, panelState.labels.zoomThreshold,
-				panelState.labels.maxCount, panelState.labels.scaleWithZoom
+				renderState.labels.show, renderState.labels.fontSize, renderState.labels.zoomThreshold,
+				renderState.labels.maxCount, renderState.labels.scaleWithZoom
 			);
-			this.renderer.setEdgeStyle(panelState.edges.show, panelState.edges.width, panelState.edges.opacity);
+			this.renderer.setEdgeStyle(renderState.edges.show, renderState.edges.width, renderState.edges.opacity);
 			this.applyEncoding(panelState);
 			this.applyOverlays(panelState);
 			this.panel?.setOverlayCounts(countOverlayMatches(model));
@@ -1941,6 +1961,10 @@ export class GraphInsightView extends ItemView {
 		const panel = this.effectivePanelState;
 		this.applyEncoding(panel);
 		this.redrawBubbles();
+		if (panel.layoutRule !== "links") {
+			this.appliedLayoutRule = null;
+			this.applyLayoutRule(panel.layoutRule);
+		}
 		this.apply3D(panel, false);
 	}
 
@@ -2004,7 +2028,7 @@ export class GraphInsightView extends ItemView {
 
 	private redrawBubbles(): void {
 		if (!this.renderer) return;
-		const panel = this.effectivePanelState;
+		const panel = this.runtimePanelState(this.effectivePanelState);
 		if (!panel.showBubbles || !this.metrics) {
 			this.renderer.drawClusterHulls(null);
 			return;
@@ -2140,6 +2164,7 @@ export class GraphInsightView extends ItemView {
 
 	private applyEncoding(state: PanelState): void {
 		if (!this.renderer || this.facts.length === 0) return;
+		state = this.runtimePanelState(state);
 		const isLight = isLightTheme(this.viewDocument ?? undefined);
 		const preset = activePreset(state.colorPreset, this.viewDocument ?? undefined);
 		this.contentEl.dataset.graphScheme = state.colorPreset;
@@ -2218,6 +2243,7 @@ export class GraphInsightView extends ItemView {
 			this.navigateExploreTo(nodeId);
 			return;
 		}
+		if (this.cursorTool === "hand") return;
 		const node = this.model.nodes[nodeId];
 		this.renderer?.setSelected(nodeId);
 
@@ -2492,7 +2518,8 @@ export class GraphInsightView extends ItemView {
 		this.panel?.setDisplayMode(state.view3d.enabled, this.overview || this.currentAppearance.mode === "modern", this.exploreOverride);
 		const key = JSON.stringify(state.view3d);
 		const changed = key !== this.last3DKey;
-		this.last3DKey = key;
+		const restartDeferred = changed && allowRestart && this.renderer.isDragging;
+		if (!restartDeferred) this.last3DKey = key;
 
 		this.renderer.set3DMode(state.view3d.enabled);
 		this.renderer.setCameraFocal(state.view3d.focal);
@@ -2507,6 +2534,15 @@ export class GraphInsightView extends ItemView {
 			const dims = state.view3d.enabled && state.view3d.depthSource === "physics" ? 3 : 2;
 			this.layout?.start(this.model, seed ? new Float32Array(seed) : undefined, dims);
 			this.layout?.setParams(state.physics);
+			if (seed) {
+				for (const id of new Set([...this.pinnedNodes, ...this.explicitPins])) {
+					this.layout?.pin(id, seed[id * 3], seed[id * 3 + 1], seed[id * 3 + 2]);
+				}
+			}
+			// A fresh worker has no grouping state, even if the rule itself did not
+			// change. Restore it after every dimensionality restart.
+			this.appliedLayoutRule = null;
+			this.applyLayoutRule(state.layoutRule);
 		}
 	}
 

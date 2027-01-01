@@ -84,6 +84,7 @@ export const ko: Translation = {
 	"folders.overrides": "Color overrides",
 	"folders.overridesHint": "Folder=#rrggbb; ...",
 	"labels.hoverOnly": "Only on hover",
+	"labels.overviewLabels": "전체 보기에서 허브 및 폴더 이름 표시",
 	"labels.hubs": "Hub labels",
 	"labels.fadeMs": "Fade duration (ms)",
 	"labels.rank": "Label ranking",
@@ -93,7 +94,7 @@ export const ko: Translation = {
 
 	"view3d.enabled": "3D 모드",
 	"view3d.depth": "깊이",
-	"view3d.depth.physics": "물리(구체)",
+	"view3d.depth.physics": "물리",
 	"view3d.depth.cluster": "클러스터(층)",
 	"view3d.depth.age": "생성 시점",
 	"view3d.focal": "원근",
@@ -156,6 +157,9 @@ export const ko: Translation = {
 	"scale.neon": "네온 ✨",
 	"scale.solar": "태양",
 	"scale.pastel": "파스텔",
+	"scale.atlas": "Atlas",
+	"scale.ember": "Ember",
+	"scale.aurora": "Aurora",
 
 	"search.placeholder": "검색: 단어, path: tag: content: opened:>10 -제외…",
 	"search.savePreset": "필터를 프리셋으로 저장",
@@ -200,6 +204,8 @@ export const ko: Translation = {
 	"timeline.created": "생성일",
 	"timeline.modified": "수정일",
 
+	"tool.hand": "손",
+	"tool.hand.hint": "드래그하여 그래프 이동",
 	"tool.open": "열기",
 	"tool.open.hint": "클릭하면 노트를 엽니다",
 	"tool.links": "링크",

@@ -150,3 +150,9 @@ export function mergeHiddenMask(
 export function labelDepthAlpha(depth: number): number {
 	return Math.min(1, Math.max(0.03, (depth - 0.3) * 1.15));
 }
+
+/** Perspective text follows the camera, with gentler magnification near the lens.
+ * At the projection plane (depth 1) the configured font has its nominal size. */
+export function labelPerspectiveScale(depth: number): number {
+	return 0.3 + 2.1 * depth / (2 + depth);
+}

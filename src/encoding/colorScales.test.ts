@@ -64,6 +64,14 @@ describe("SCALE_PRESETS", () => {
 		}
 	});
 
+	test("graph skins keep distinct numeric and categorical palettes", () => {
+		const skins = ["atlas", "ember", "aurora"] as const;
+		const numericMids = skins.map((id) => sampleGradient(SCALE_PRESETS[id].stops, 0.5));
+		const categorySamples = skins.map((id) => categoryColor("projects", SCALE_PRESETS[id].categories));
+		expect(new Set(numericMids).size).toBe(skins.length);
+		expect(new Set(categorySamples).size).toBe(skins.length);
+	});
+
 	test("glow schemes force a dark backdrop so additive blending reads", () => {
 		for (const [id, preset] of Object.entries(SCALE_PRESETS)) {
 			if (!preset.glow) continue;

@@ -121,7 +121,7 @@ function buildTexture(
 
 function drawSkin(g: Graphics, skin: NodeSkin, radius: number): void {
 	const c = NODE_TEXTURE_RADIUS;
-	if (skin === "star" || skin === "nebula") {
+	if (skin === "star" || skin === "nebula" || skin === "atlas" || skin === "aurora") {
 		g.circle(c, c, radius);
 		return;
 	}
@@ -156,6 +156,16 @@ function drawMaterialDetails(
 	if (skin === "star") {
 		g.circle(c, c, radius * 0.42);
 		g.fill({ color: 0xffffff, alpha: ring ? 0.5 : 1 });
+	} else if (skin === "atlas") {
+		g.circle(c, c, radius * 0.72);
+		g.fill({ color: 0xffffff, alpha: ring ? 0.08 : 0.16 });
+		g.circle(c - radius * 0.18, c - radius * 0.16, Math.max(0.8, radius * 0.1));
+		g.fill({ color: 0xffffff, alpha: ring ? 0.6 : 0.48 });
+	} else if (skin === "aurora") {
+		g.ellipse(c - radius * 0.16, c + radius * 0.08, radius * 1.28, radius * 0.62);
+		g.stroke({ color: 0xffffff, alpha: ring ? 0.48 : 0.3 * detailIntensity, width });
+		g.circle(c + radius * 0.15, c - radius * 0.12, radius * 0.42);
+		g.fill({ color: 0xffffff, alpha: ring ? 0.34 : 0.72 });
 	} else if (skin === "nebula") {
 		g.ellipse(c - radius * 0.14, c + radius * 0.08, radius * 1.22, radius * 0.7);
 		g.fill({ color: 0xffffff, alpha: (ring ? 0.08 : 0.1) * detailIntensity });

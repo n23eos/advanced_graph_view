@@ -6,7 +6,13 @@
 import type { PanelState } from "../ui/ControlPanel";
 import type { BuiltinPresetId } from "./presetNames";
 import { nodeStyleFromPreset, type NodeStyle } from "../render/nodeStyle";
-import type { GraphAppearance } from "../settings/appearance";
+import {
+	DEFAULT_EDGE_CURVATURE,
+	DEFAULT_FOLDER_APPEARANCE,
+	DEFAULT_GLOW_INTENSITY,
+	DEFAULT_LABEL_APPEARANCE,
+	type GraphAppearance,
+} from "../settings/appearance";
 
 
 export interface ViewPreset {
@@ -20,6 +26,8 @@ export interface ViewPreset {
 	panel: PanelState;
 	/** Absent only on bundled or saved presets from before per-leaf appearance. */
 	appearance?: GraphAppearance;
+	/** When present, applying the preset restores the leaf's overview mode. */
+	overview?: boolean;
 }
 
 /** Fixed fields shared by every bundled panel snapshot, so each preset only
@@ -54,18 +62,26 @@ export function makePanel(spec: PanelSpec): PanelState {
 }
 
 /** The out-of-the-box view: a 3D galaxy. Also seeded as the "Default 3D" preset. */
-export const DEFAULT_3D_PANEL = makePanel({
-	channels: { size: "links-out", color: "cluster", glow: null },
-	colorPreset: "galaxy",
-	physics: {
-		repel: 112, linkDistance: 205, centering: 0.245,
-		linkStrength: 0.08, velocityDecay: 0.45, elasticity: 0.35, freeLayout: true, disabled: false,
-	},
-	labels: { show: true, fontSize: 11, zoomThreshold: 1.53, maxCount: 140, scaleWithZoom: true },
-	edges: { show: true, width: 0.4, opacity: 0.21 },
-	nodeScale: 1.2,
-	view3d: { enabled: true, depthSource: "physics", focal: 900 },
-});
+export const DEFAULT_3D_PANEL: PanelState = {
+	...makePanel({
+		channels: { size: "links-total", color: "cluster", glow: null },
+		colorPreset: "galaxy",
+		nodeStyle: "glow",
+		physics: {
+			repel: 300, linkDistance: 215, centering: 0.2,
+			linkStrength: 0.05, velocityDecay: 0.45, elasticity: 0.35, freeLayout: true, disabled: false,
+		},
+		labels: {
+			...DEFAULT_LABEL_APPEARANCE,
+			show: true, fontSize: 8, zoomThreshold: 1.71, maxCount: 45, scaleWithZoom: true,
+		},
+		edges: { show: true, width: 1, opacity: 0.56, curvature: DEFAULT_EDGE_CURVATURE },
+		nodeScale: 0.45,
+		view3d: { enabled: true, depthSource: "physics", focal: 900 },
+	}),
+	glowIntensity: DEFAULT_GLOW_INTENSITY,
+	folders: { ...DEFAULT_FOLDER_APPEARANCE, overrides: {} },
+};
 
 /** F-01: task actions address bundled presets by their stable builtinId —
  *  never by localized name or index. A preset the user hand-deleted is
@@ -82,7 +98,7 @@ export function ensureBuiltinPreset(
 }
 
 /** Bump when DEFAULT_VIEW_PRESETS changes so existing installs re-seed. */
-export const VIEW_PRESET_VERSION = 8;
+export const VIEW_PRESET_VERSION = 9;
 /** Default preset names retired in newer versions — removed on migration. */
 export const RETIRED_VIEW_PRESETS = new Set([
 	"3D галактика", "Хабы и кластеры", "Недавнее", "Мелкие ноды",
@@ -99,7 +115,7 @@ const DIAGNOSTIC_PHYSICS: PanelState["physics"] = {
 /** Bundled presets, copied from the tuned Raincoat vault. "Default 3D" first —
  *  it matches the out-of-the-box panel. */
 export const DEFAULT_VIEW_PRESETS: ViewPreset[] = [
-	{ builtinId: "default-3d", name: "Default 3D", panel: DEFAULT_3D_PANEL },
+	{ builtinId: "default-3d", name: "Default 3D", panel: DEFAULT_3D_PANEL, overview: true },
 	{
 		builtinId: "default-2d",
 		name: "Default 2D",
@@ -277,3 +293,11 @@ export const DEFAULT_VIEW_PRESETS: ViewPreset[] = [
 		}),
 	},
 ];
+
+/** Version 9 changes only Default 3D. Keep every other stored row and its order. */
+export function migrateViewPresetsV8ToV9(stored: readonly ViewPreset[]): ViewPreset[] {
+	const replacement = DEFAULT_VIEW_PRESETS[0];
+	const found = stored.some((preset) => preset.builtinId === "default-3d");
+	if (!found) return [replacement, ...stored];
+	return stored.map((preset) => preset.builtinId === "default-3d" ? replacement : preset);
+}

@@ -84,6 +84,7 @@ export const ru: Translation = {
 	"folders.overrides": "Переопределения цветов",
 	"folders.overridesHint": "Папка=#rrggbb; ...",
 	"labels.hoverOnly": "Только при наведении",
+	"labels.overviewLabels": "Подписи хабов и папок в общем виде",
 	"labels.hubs": "Подписи хабов",
 	"labels.fadeMs": "Длительность затухания (мс)",
 	"labels.rank": "Ранжирование подписей",
@@ -93,7 +94,7 @@ export const ru: Translation = {
 
 	"view3d.enabled": "Режим 3D",
 	"view3d.depth": "Глубина",
-	"view3d.depth.physics": "Физика (сфера)",
+	"view3d.depth.physics": "Физика",
 	"view3d.depth.cluster": "Кластеры (слои)",
 	"view3d.depth.age": "Возраст",
 	"view3d.focal": "Перспектива",
@@ -156,6 +157,9 @@ export const ru: Translation = {
 	"scale.neon": "Неон ✨",
 	"scale.solar": "Солнце",
 	"scale.pastel": "Пастель",
+	"scale.atlas": "Атлас",
+	"scale.ember": "Угли",
+	"scale.aurora": "Аврора",
 
 	"search.placeholder": "Поиск: слово, path: tag: content: opened:>10 -исключить…",
 	"search.savePreset": "Сохранить фильтр как пресет",
@@ -200,6 +204,8 @@ export const ru: Translation = {
 	"timeline.created": "Созданы",
 	"timeline.modified": "Изменены",
 
+	"tool.hand": "Рука",
+	"tool.hand.hint": "Перетаскивайте граф для навигации",
 	"tool.open": "Открыть",
 	"tool.open.hint": "Клик открывает заметку",
 	"tool.links": "Связи",

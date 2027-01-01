@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { DEFAULT_SETTINGS } from "./schema";
-import { normalizeSettings } from "./normalize";
+import { normalizePanel, normalizeSettings } from "./normalize";
 import { DEFAULT_3D_PANEL } from "../view/builtinPresets";
 
 const NOW = 1_755_000_000_000;
@@ -82,6 +82,20 @@ describe("normalizeSettings", () => {
 	});
 
 	describe("layout rule migration", () => {
+		test("keeps only a boolean overview flag on saved view presets", () => {
+			const raw = {
+				viewPresets: [
+					{ name: "Overview", overview: true, panel: DEFAULT_3D_PANEL },
+					{ name: "Regular", overview: false, panel: DEFAULT_3D_PANEL },
+					{ name: "Invalid", overview: "true", panel: DEFAULT_3D_PANEL },
+				],
+			};
+			const presets = normalizeSettings(raw, NOW).viewPresets;
+			expect(presets[0].overview).toBe(true);
+			expect(presets[1].overview).toBe(false);
+			expect(presets[2]).not.toHaveProperty("overview");
+		});
+
 		test("a panel without layoutRule gets links", () => {
 			const raw = { panel: { ...DEFAULT_3D_PANEL } };
 			delete (raw.panel as Record<string, unknown>).layoutRule;
@@ -114,6 +128,15 @@ describe("normalizeSettings", () => {
 	});
 
 	describe("deep merge of older payloads", () => {
+		test("discards the retired skin and preserves the saved manual appearance", () => {
+			const preset = normalizeSettings({
+				viewPresets: [{ name: "Custom", panel: { graphSkin: "aurora", colorPreset: "galaxy", nodeScale: 2.5 } }],
+			}, NOW).viewPresets[0];
+			expect(preset.panel).toMatchObject({ colorPreset: "galaxy", nodeScale: 2.5 });
+			expect(preset.panel).not.toHaveProperty("graphSkin");
+			expect(preset.appearance?.panel).not.toHaveProperty("graphSkin");
+		});
+
 		test("backfills the optional build 3 appearance fields", () => {
 			const panel = normalizeSettings({ panel: { labels: { show: false } } }, NOW).panel;
 
@@ -126,6 +149,12 @@ describe("normalizeSettings", () => {
 			expect(panel.edges.curvature).toBe(0.18);
 			expect(panel.glowIntensity).toBe(1);
 			expect(panel.folders).toEqual({ enabled: true, level: "top", overrides: {} });
+		});
+
+		test("requires opt-in for overview labels in new and saved panels", () => {
+			expect(normalizePanel({ labels: { hubs: 8 }, folders: { enabled: true } }).labels.overviewLabels).toBe(false);
+			expect(normalizePanel({ labels: { overviewLabels: "true" } }).labels.overviewLabels).toBe(false);
+			expect(normalizePanel({ labels: { overviewLabels: true } }).labels.overviewLabels).toBe(true);
 		});
 
 		test("normalizes invalid build 3 appearance values independently", () => {

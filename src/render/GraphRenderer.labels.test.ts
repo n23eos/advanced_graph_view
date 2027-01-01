@@ -25,6 +25,7 @@ interface LabelHarness {
 	positions: Float32Array;
 	depthScales: Float32Array;
 	projectedCoreRadii: Float32Array;
+	radii: Float32Array;
 	viewport: { scale: number; referenceScale: number };
 	colors: { label: number };
 	world: { position: { x: number; y: number; set(x: number, y: number): void } };
@@ -110,6 +111,14 @@ function activeIds(state: LabelHarness): number[] {
 }
 
 describe("GraphRenderer modern 3D labels", () => {
+	test("takes the overview distance from the first real layout of a restored tab", () => {
+		const { renderer, state } = setup([1, 1]);
+		// The view may have framed its two zeroed placeholder positions before the worker replied.
+		state.fittedCameraDistance = 1.6;
+		renderer.updatePositions(new Float32Array([-500, 0, 0, 500, 0, 0]));
+		expect(state.fittedCameraDistance).toBe(800);
+	});
+
 	test("uses projected node depth for the zoom threshold in a flown-through camera", () => {
 		const { state } = setup([0.55, 0.75]);
 		state.labelZoomThreshold = 0.6;
@@ -135,7 +144,54 @@ describe("GraphRenderer modern 3D labels", () => {
 
 		state.cullModernLabels(() => true, true);
 
-		expect(state.labels.get(0)?.scaleValue).toBe(0.8);
+		expect(state.labels.get(0)?.scaleValue).toBeLessThan(0.8);
+	});
+
+	test("projects near and far names into the overlay and updates them when the camera moves", () => {
+		const { renderer, state } = setup([1, 1]);
+		const xyz = new Float32Array([0, 0, -450, 0, 0, 600]);
+		renderer.camera.px = 0;
+		state.labelScaleWithZoom = true;
+		state.labelZoomThreshold = 0;
+
+		function frame() {
+			renderer.camera.project(xyz, state.positions, state.depthScales);
+			state.cullModernLabels(() => true, true);
+			state.advanceLabelFades(true);
+			state.syncLabelOverlay();
+			return state.labelOverlay.sync.mock.lastCall![0] as { id: number; scale: number; alpha: number }[];
+		}
+
+		const [near, far] = frame();
+		expect(near.scale).toBeGreaterThan(far.scale * 1.5);
+		expect(near.alpha).toBeGreaterThan(far.alpha);
+
+		renderer.camera.fly(100);
+		const [closer] = frame();
+		expect(closer.scale).toBeGreaterThan(near.scale);
+		renderer.camera.yaw = Math.PI;
+		const [back, front] = frame();
+		expect(back.scale).toBeLessThan(front.scale);
+		expect(back.alpha).toBeLessThan(front.alpha);
+
+		state.labelScaleWithZoom = false;
+		expect(frame().map((label) => label.scale)).toEqual([1, 1]);
+	});
+
+	test("scales legacy 3D text and anchors it below the projected core", () => {
+		const { renderer, state } = setup([0.6, 2]);
+		state.modernAppearance = false;
+		state.labelScaleWithZoom = true;
+		state.radii = new Float32Array([4, 4]);
+		state.projectedCoreRadii = new Float32Array([2, 8]);
+		const ensure = (GraphRenderer.prototype as unknown as LabelHarness).ensureLabel.bind(renderer);
+		const far = fakeLabel(), near = fakeLabel();
+		state.labels.set(0, far);
+		state.labels.set(1, near);
+		ensure(0, 0, 0);
+		ensure(1, 0, 0);
+		expect(near.scale.x).toBeGreaterThan(far.scale.x * 1.5);
+		expect(near.y - far.y).toBe(6);
 	});
 
 	test("lets the configured maximum exceed the old overview cap", () => {

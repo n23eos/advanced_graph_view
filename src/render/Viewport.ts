@@ -80,6 +80,10 @@ export class Viewport {
 		this.onChanged();
 	}
 
+	cancelPan(): void {
+		this.isPanning = false;
+	}
+
 	/** Zoom and pan so the world-space rectangle fills ~80% of the view. */
 	fitBounds(
 		minX: number, minY: number, maxX: number, maxY: number,

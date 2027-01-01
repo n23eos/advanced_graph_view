@@ -6,7 +6,7 @@ import { setIcon } from "obsidian";
 import { t } from "../i18n";
 import type { ResponsiveMode } from "./responsive";
 
-export type CursorTool = "open" | "links" | "path" | "hide" | "pin";
+export type CursorTool = "open" | "hand" | "links" | "path" | "hide" | "pin";
 
 export interface ToolBarCallbacks {
 	onToolChange(tool: CursorTool): void;
@@ -20,7 +20,8 @@ export interface ToolBarCallbacks {
 
 /** Lucide icon names — theme-tinted, so every glyph shares one tone. */
 const TOOLS: { id: CursorTool; icon: string }[] = [
-	{ id: "open", icon: "file-text" },
+	{ id: "open", icon: "mouse-pointer-2" },
+	{ id: "hand", icon: "hand" },
 	{ id: "links", icon: "waypoints" },
 	{ id: "path", icon: "route" },
 	{ id: "hide", icon: "eye-off" },
@@ -149,6 +150,7 @@ export class ToolBar {
 		}
 		const byTool = {
 			open: "tool.status.open",
+			hand: "tool.hand.hint",
 			links: "tool.status.links",
 			hide: "tool.status.hide",
 			pin: "tool.status.pin",

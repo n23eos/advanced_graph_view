@@ -1,11 +1,67 @@
 import { describe, expect, it, test } from "vitest";
-import { DEFAULT_VIEW_PRESETS, RETIRED_VIEW_PRESETS, ensureBuiltinPreset } from "./builtinPresets";
+import {
+	DEFAULT_3D_PANEL,
+	DEFAULT_VIEW_PRESETS,
+	RETIRED_VIEW_PRESETS,
+	VIEW_PRESET_VERSION,
+	ensureBuiltinPreset,
+	migrateViewPresetsV8ToV9,
+} from "./builtinPresets";
 import { en } from "../i18n/locales/en";
 import { nodeStyleFromPreset } from "../render/nodeStyle";
 
 const byId = (id: string) => DEFAULT_VIEW_PRESETS.find((preset) => preset.builtinId === id);
 
 describe("bundled view presets", () => {
+	it("captures the current Raincoat Default 3D view without camera state", () => {
+		expect(VIEW_PRESET_VERSION).toBe(9);
+		expect(byId("default-3d")).toEqual({
+			builtinId: "default-3d",
+			name: "Default 3D",
+			overview: true,
+			panel: DEFAULT_3D_PANEL,
+		});
+		expect(DEFAULT_3D_PANEL).toEqual({
+			channels: { size: "links-total", color: "cluster", glow: null },
+			colorPreset: "galaxy",
+			nodeStyle: "glow",
+			collapsed: false,
+			overlays: { orphans: false, deadEnds: false, broken: false },
+			showBubbles: false,
+			showTimeline: false,
+			showTrail: false,
+			physics: {
+				repel: 300,
+				linkDistance: 215,
+				centering: 0.2,
+				linkStrength: 0.05,
+				velocityDecay: 0.45,
+				elasticity: 0.35,
+				freeLayout: true,
+				disabled: false,
+			},
+			labels: {
+				hoverOnly: false,
+				overviewLabels: false,
+				hubs: 8,
+				fadeMs: 200,
+				rank: "degree",
+				show: true,
+				fontSize: 8,
+				zoomThreshold: 1.71,
+				maxCount: 45,
+				scaleWithZoom: true,
+			},
+			edges: { show: true, width: 1, opacity: 0.56, curvature: 0.18 },
+			nodeScale: 0.45,
+			view3d: { enabled: true, depthSource: "physics", focal: 900 },
+			layoutRule: "links",
+			glowIntensity: 1,
+			folders: { enabled: true, level: "top", overrides: {} },
+		});
+		expect(byId("default-3d")).not.toHaveProperty("camera");
+	});
+
 	it("gives every preset a builtin id and a translatable name", () => {
 		for (const preset of DEFAULT_VIEW_PRESETS) {
 			expect(preset.builtinId).toBeDefined();
@@ -93,5 +149,38 @@ describe("ensureBuiltinPreset (F-01)", () => {
 		);
 		const ensured = ensureBuiltinPreset(renamed, "recent");
 		expect(ensured && renamed[ensured.index].name).toBe("Недавнее");
+	});
+});
+
+describe("migrateViewPresetsV8ToV9", () => {
+	test("replaces only Default 3D in place and preserves every other row", () => {
+		const mine = { name: "Mine", panel: DEFAULT_3D_PANEL };
+		const sameName = { name: "Default 3D", panel: DEFAULT_3D_PANEL };
+		const default2d = byId("default-2d");
+		const currentDefault3d = byId("default-3d");
+		if (!default2d || !currentDefault3d) throw new Error("Missing bundled preset");
+		const staleDefault3d = {
+			...currentDefault3d,
+			panel: { ...DEFAULT_3D_PANEL, nodeScale: 2 },
+		};
+		const stored = [mine, staleDefault3d, sameName, default2d];
+
+		const migrated = migrateViewPresetsV8ToV9(stored);
+
+		expect(migrated).toEqual([mine, currentDefault3d, sameName, default2d]);
+		expect(migrated[0]).toBe(mine);
+		expect(migrated[2]).toBe(sameName);
+		expect(migrated[3]).toBe(default2d);
+	});
+
+	test("adds Default 3D without removing idless duplicates or deleted built-ins", () => {
+		const sameName = { name: "Default 3D", panel: DEFAULT_3D_PANEL };
+		const mine = { name: "Mine", panel: DEFAULT_3D_PANEL };
+
+		expect(migrateViewPresetsV8ToV9([sameName, mine])).toEqual([
+			byId("default-3d"),
+			sameName,
+			mine,
+		]);
 	});
 });

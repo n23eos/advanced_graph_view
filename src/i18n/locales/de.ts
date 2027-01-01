@@ -85,6 +85,7 @@ export const de: Translation = {
 	"folders.overrides": "Color overrides",
 	"folders.overridesHint": "Folder=#rrggbb; ...",
 	"labels.hoverOnly": "Only on hover",
+	"labels.overviewLabels": "Knotenpunkt- und Ordnernamen in der Übersicht",
 	"labels.hubs": "Hub labels",
 	"labels.fadeMs": "Fade duration (ms)",
 	"labels.rank": "Label ranking",
@@ -94,7 +95,7 @@ export const de: Translation = {
 
 	"view3d.enabled": "3D-Modus",
 	"view3d.depth": "Tiefe",
-	"view3d.depth.physics": "Physik (Kugel)",
+	"view3d.depth.physics": "Physik",
 	"view3d.depth.cluster": "Cluster (Ebenen)",
 	"view3d.depth.age": "Alter",
 	"view3d.focal": "Perspektive",
@@ -157,6 +158,9 @@ export const de: Translation = {
 	"scale.neon": "Neon ✨",
 	"scale.solar": "Solar",
 	"scale.pastel": "Pastell",
+	"scale.atlas": "Atlas",
+	"scale.ember": "Ember",
+	"scale.aurora": "Aurora",
 
 	"search.placeholder": "Suche: Wort, path: tag: content: opened:>10 -ausschließen…",
 	"search.savePreset": "Filter als Preset speichern",
@@ -201,6 +205,8 @@ export const de: Translation = {
 	"timeline.created": "Erstellt",
 	"timeline.modified": "Geändert",
 
+	"tool.hand": "Hand",
+	"tool.hand.hint": "Zum Navigieren den Graphen ziehen",
 	"tool.open": "Öffnen",
 	"tool.open.hint": "Klick öffnet die Notiz",
 	"tool.links": "Links",

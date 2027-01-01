@@ -6,9 +6,10 @@ import type {
 
 export const DEFAULT_LABEL_APPEARANCE: Required<Pick<
 	LabelOptions,
-	"hoverOnly" | "hubs" | "fadeMs" | "rank"
+	"hoverOnly" | "overviewLabels" | "hubs" | "fadeMs" | "rank"
 >> = {
 	hoverOnly: false,
+	overviewLabels: false,
 	hubs: 8,
 	fadeMs: 200,
 	rank: "degree",
@@ -121,7 +122,8 @@ export function applyRendererAppearanceFlag(renderer: unknown, appearance: Graph
 	renderer.setLabelPresentation?.(
 		labels.hoverOnly ?? false,
 		hubs,
-		labels.fadeMs ?? DEFAULT_LABEL_APPEARANCE.fadeMs
+		labels.fadeMs ?? DEFAULT_LABEL_APPEARANCE.fadeMs,
+		labels.overviewLabels ?? DEFAULT_LABEL_APPEARANCE.overviewLabels
 	);
 	renderer.setFolderPresentation?.(folders?.enabled ?? true, folders?.level ?? "top", folders?.overrides ?? {});
 	renderer.setGlowIntensity?.(glowIntensity ?? DEFAULT_GLOW_INTENSITY);
@@ -132,7 +134,7 @@ function isAppearanceRenderer(
 ): value is {
 	setModernAppearance(enabled: boolean, curvature?: number, preferCoreHitRadius?: boolean): void;
 	setOverviewStyle?(enabled: boolean): void;
-	setLabelPresentation?(hoverOnly: boolean, hubs: number, fadeMs: number): void;
+	setLabelPresentation?(hoverOnly: boolean, hubs: number, fadeMs: number, overviewLabels: boolean): void;
 	setFolderPresentation?(enabled: boolean, level: "top" | "parent", colors: Readonly<Record<string, string>>): void;
 	setGlowIntensity?(intensity: number): void;
 } {

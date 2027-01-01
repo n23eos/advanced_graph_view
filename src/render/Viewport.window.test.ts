@@ -27,3 +27,19 @@ test("pan tracks the canvas window outside its bounds and detaches from that win
 		expect(world.position.x).toBe(890);
 	} finally { viewport.destroy(); }
 });
+
+test("cancelPan stops a background drag before the next pointer move", () => {
+	const canvas = document.body.createEl("canvas");
+	const world = new Container();
+	const viewport = new Viewport(world, canvas, () => {});
+	try {
+		canvas.dispatchEvent(new MouseEvent("pointerdown", { button: 0, clientX: 10, clientY: 20 }));
+		viewport.cancelPan();
+		window.dispatchEvent(new MouseEvent("pointermove", { clientX: 100, clientY: 200 }));
+		expect(world.position.x).toBe(0);
+		expect(world.position.y).toBe(0);
+	} finally {
+		viewport.destroy();
+		world.destroy();
+	}
+});

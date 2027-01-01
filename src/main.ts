@@ -22,6 +22,7 @@ import {
 	DEFAULT_VIEW_PRESETS,
 	RETIRED_VIEW_PRESETS,
 	VIEW_PRESET_VERSION,
+	migrateViewPresetsV8ToV9,
 } from "./view/builtinPresets";
 import {
 	DEFAULT_SETTINGS,
@@ -94,6 +95,7 @@ export default class GraphInsightPlugin extends Plugin {
 		// All migration and deep-merge logic lives in normalizeSettings so it
 		// can be unit-tested against real old data.json payloads.
 		this.settings = normalizeSettings(await this.loadData());
+		const previousViewPresetVersion = this.settings.viewPresetsVersion ?? 0;
 		const previousPhysicsVersion = this.settings.physicsDefaultsVersion;
 		this.settings = migratePhysicsDefaults(this.settings);
 		let settingsMigrated = this.settings.physicsDefaultsVersion !== previousPhysicsVersion;
@@ -101,14 +103,17 @@ export default class GraphInsightPlugin extends Plugin {
 		// Retired defaults are dropped; new ones are added by name; the user's
 		// own presets and any they still keep are preserved. The version guard
 		// means deleting a default doesn't bring it back until the set changes.
-		if ((this.settings.viewPresetsVersion ?? 0) < VIEW_PRESET_VERSION) {
+		// Version 8 already had the current set, so version 9 updates only Default 3D.
+		if (previousViewPresetVersion < VIEW_PRESET_VERSION) {
 			this.settings = {
 				...this.settings,
-				viewPresets: migrateViewPresets(
-					this.settings.viewPresets,
-					DEFAULT_VIEW_PRESETS,
-					RETIRED_VIEW_PRESETS
-				),
+				viewPresets: previousViewPresetVersion === 8
+					? migrateViewPresetsV8ToV9(this.settings.viewPresets)
+					: migrateViewPresets(
+						this.settings.viewPresets,
+						DEFAULT_VIEW_PRESETS,
+						RETIRED_VIEW_PRESETS
+					),
 				viewPresetsVersion: VIEW_PRESET_VERSION,
 			};
 			settingsMigrated = true;

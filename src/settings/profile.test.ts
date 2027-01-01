@@ -112,7 +112,7 @@ describe("mergeProfile", () => {
 		expect(restored?.panel).toEqual({
 			...settings.panel,
 			edges: { ...settings.panel.edges, curvature: 0.18 },
-			labels: { ...settings.panel.labels, hoverOnly: false, hubs: 8, fadeMs: 200, rank: "degree" },
+			labels: { ...settings.panel.labels, hoverOnly: false, overviewLabels: false, hubs: 8, fadeMs: 200, rank: "degree" },
 			folders: { enabled: true, level: "top", overrides: {} },
 			glowIntensity: 1,
 		});

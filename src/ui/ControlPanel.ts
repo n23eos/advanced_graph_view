@@ -72,6 +72,8 @@ export interface LabelOptions {
 	scaleWithZoom: boolean;
 	/** Hide background labels while keeping hover and action context. */
 	hoverOnly?: boolean;
+	/** Allow hub and folder names to bypass the usual zoom threshold. */
+	overviewLabels?: boolean;
 	/** Number of high-priority hubs eligible on the overview. */
 	hubs?: number;
 	/** Label opacity transition duration. */
@@ -306,14 +308,15 @@ export class ControlPanel {
 		this.physicsSlider(textSection, t("labels.max"), 5, 400, 5, this.state.labels.maxCount, (value) => {
 			this.setState({ ...this.state, labels: { ...this.state.labels, maxCount: value } });
 		});
-		if (!this.is3D || this.modernControls) {
-			this.checkboxRow(textSection, t(this.is3D ? "labels.scaleWithDepth" : "labels.scaleWithZoom"), this.state.labels.scaleWithZoom, (value) => {
-				this.setState({ ...this.state, labels: { ...this.state.labels, scaleWithZoom: value } });
-			});
-		}
+		this.checkboxRow(textSection, t(this.is3D ? "labels.scaleWithDepth" : "labels.scaleWithZoom"), this.state.labels.scaleWithZoom, (value) => {
+			this.setState({ ...this.state, labels: { ...this.state.labels, scaleWithZoom: value } });
+		});
 		if (this.modernControls) {
 			this.checkboxRow(textSection, t("labels.hoverOnly"), labelAppearance.hoverOnly, (value) => {
 				this.setState({ ...this.state, labels: { ...this.state.labels, hoverOnly: value } });
+			});
+			this.checkboxRow(textSection, t("labels.overviewLabels"), labelAppearance.overviewLabels, (value) => {
+				this.setState({ ...this.state, labels: { ...this.state.labels, overviewLabels: value } });
 			});
 			this.physicsSlider(textSection, t("labels.hubs"), 0, 64, 1, labelAppearance.hubs, (value) => {
 				this.setState({ ...this.state, labels: { ...this.state.labels, hubs: value } });
@@ -795,7 +798,7 @@ export class ControlPanel {
 	): void {
 		const row = parent.createDiv({ cls: "graph-insight-panel-row" });
 		row.createSpan({ cls: "graph-insight-panel-label", text: label });
-		const select = row.createEl("select", { cls: "dropdown" });
+		const select = row.createEl("select", { cls: "dropdown", attr: { "aria-label": label } });
 		if (allowNone) {
 			const none = select.createEl("option", { text: "—", value: NONE_VALUE });
 			none.selected = current === null;

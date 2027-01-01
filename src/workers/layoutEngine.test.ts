@@ -179,12 +179,13 @@ describe("disabled physics", () => {
 		const { engine, sent } = makeEngine();
 		engine.handle(TWO_NODE_INIT);
 		engine.handle({ type: "params", params: { ...NO_FORCES, disabled: true } });
+		const countAfterDisable = sent.length;
 		engine.handle(type === "reheat"
 			? { type, alpha: 1 }
 			: { type, groups: new Int32Array([0, 0]) });
 		engine.handle({ type: "step" });
 		vi.advanceTimersByTime(1000);
-		expect(sent).toHaveLength(0);
+		expect(sent).toHaveLength(countAfterDisable);
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
@@ -200,5 +201,17 @@ describe("disabled physics", () => {
 		expect(positions[0]).toBeGreaterThan(0);
 		expect(positions[3]).toBeLessThan(100);
 		engine.handle({ type: "stop" });
+	});
+
+	test("disabling a fresh worker publishes its seed without waiting for a tick", () => {
+		const { engine, sent } = makeEngine();
+		const seed = new Float32Array([10, 20, 0, 30, 40, 0]);
+		engine.handle({ ...TWO_NODE_INIT, positions: seed });
+
+		engine.handle({ type: "params", params: { ...NO_FORCES, disabled: true } });
+
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).toMatchObject({ type: "tick", alpha: 0 });
+		expect(Array.from(sent[0].positions)).toEqual(Array.from(seed));
 	});
 });

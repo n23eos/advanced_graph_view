@@ -94,6 +94,7 @@ export const en = {
 	"folders.overrides": "Color overrides",
 	"folders.overridesHint": "Folder=#rrggbb; ...",
 	"labels.hoverOnly": "Only on hover",
+	"labels.overviewLabels": "Hub and folder labels in overview",
 	"labels.hubs": "Hub labels",
 	"labels.fadeMs": "Fade duration (ms)",
 	"labels.rank": "Label ranking",
@@ -104,7 +105,7 @@ export const en = {
 	// ── 3D ────────────────────────────────────────────────────────────
 	"view3d.enabled": "3D mode",
 	"view3d.depth": "Depth",
-	"view3d.depth.physics": "Physics (sphere)",
+	"view3d.depth.physics": "Physics",
 	"view3d.depth.cluster": "Cluster (layers)",
 	"view3d.depth.age": "Age",
 	"view3d.focal": "Perspective",
@@ -172,6 +173,9 @@ export const en = {
 	"scale.neon": "Neon ✨",
 	"scale.solar": "Solar",
 	"scale.pastel": "Pastel",
+	"scale.atlas": "Atlas",
+	"scale.ember": "Ember",
+	"scale.aurora": "Aurora",
 
 	// ── Search bar ────────────────────────────────────────────────────
 	"search.placeholder": "Search: word, path: tag: content: opened:>10 -exclude…",
@@ -220,6 +224,8 @@ export const en = {
 	"timeline.modified": "Modified",
 
 	// ── Cursor tools ──────────────────────────────────────────────────
+	"tool.hand": "Hand",
+	"tool.hand.hint": "Drag to move around the graph",
 	"tool.open": "Open",
 	"tool.open.hint": "Click opens the note",
 	"tool.links": "Links",

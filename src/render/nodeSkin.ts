@@ -1,4 +1,4 @@
-export type NodeSkin = "classic" | "ember" | "facet" | "star" | "nebula" | "neon" | "sun" | "petal";
+export type NodeSkin = "classic" | "atlas" | "ember" | "aurora" | "facet" | "star" | "nebula" | "neon" | "sun" | "petal";
 
 /**
  * Color schemes own a material silhouette, while nodeStyle still owns the
@@ -14,6 +14,9 @@ const SCHEME_SKINS: Readonly<Record<string, NodeSkin>> = {
 	neon: "neon",
 	solar: "sun",
 	pastel: "petal",
+	atlas: "atlas",
+	ember: "ember",
+	aurora: "aurora",
 };
 
 export function nodeSkinForScheme(schemeId: string): NodeSkin {

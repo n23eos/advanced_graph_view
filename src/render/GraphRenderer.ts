@@ -22,6 +22,7 @@ import {
 	emphasisBoost,
 	fogFactor,
 	labelDepthAlpha,
+	labelPerspectiveScale,
 	mergeHiddenMask,
 	nodeAlpha,
 	pinRingRadius,
@@ -252,7 +253,8 @@ export class GraphRenderer {
 	private searchLabelIds: readonly number[] = [];
 	private labelImportance: Float32Array | null = null;
 	private modernLabelOrder: number[] = [];
-	private labelHubCount = 8;
+	private labelHubCount = 0;
+	private overviewLabels = false;
 	private hoverOnlyLabels = false;
 	private labelFadeMs = 180;
 	private folderLabelsEnabled = true;
@@ -316,6 +318,8 @@ export class GraphRenderer {
 	private edgesDirty = false;
 	private cullDirty = false;
 	private hoveredId: number | null = null;
+	private handMode = false;
+	private handPointerDown = false;
 	/** Neighbors of the hovered node (undirected), for hover emphasis. */
 	private hoverNeighbors = new Set<number>();
 	private selectedId: number | null = null;
@@ -423,6 +427,7 @@ export class GraphRenderer {
 		}
 		this.app = app;
 		host.appendChild(app.canvas);
+		this.syncHandCursor();
 		// Without preventDefault the browser will not even try to hand the
 		// context back. Pixi cannot rebuild its GPU resources on its own, so the
 		// view is told to start over rather than left with a blank canvas.
@@ -469,6 +474,8 @@ export class GraphRenderer {
 		// Move/up live on window so a drag keeps tracking outside the canvas.
 		ownerWindow.addEventListener("pointermove", this.handlePointerMove);
 		ownerWindow.addEventListener("pointerup", this.handlePointerUp);
+		ownerWindow.addEventListener("pointercancel", this.handlePointerCancel);
+		ownerWindow.addEventListener("blur", this.handleWindowBlur);
 		ownerWindow.addEventListener("resize", this.handleWindowResize);
 
 		// TickerPlugin registers this exact function/context pair in Pixi 8.
@@ -641,7 +648,7 @@ export class GraphRenderer {
 			this.positions3.length !== positions3.length
 		) {
 			this.positions3 = new Float32Array(positions3);
-			if (this.modernAppearance && this.fittedCameraDistance === 0 && positions3.length > 0) {
+			if (this.modernAppearance && (!this.hasWorkerFrame || this.fittedCameraDistance === 0) && positions3.length > 0) {
 				this.fittedCameraDistance = this.cloudBounds().distance;
 			}
 			this.hasWorkerFrame = true;
@@ -1125,7 +1132,9 @@ export class GraphRenderer {
 		this.cullDirty = true;
 		const wasExploring = this.explore !== null;
 		if (overlay) this.resetHoverFocus();
+		if (overlay && this.handPointerDown) this.cancelHandGesture();
 		this.explore = overlay ? { ...overlay, neighbors: [...overlay.neighbors] } : null;
+		this.syncHandCursor();
 		// The rest of the vault's links are the loudest thing on screen once
 		// the nodes are dimmed, so fade the whole edge mesh while the mode
 		// draws its own links on top of it.
@@ -1238,7 +1247,9 @@ export class GraphRenderer {
 	setPresentationLinks(emphasis: number | null): void {
 		if (this.presentationLinks === emphasis) return;
 		if (this.presentationLinks === null && emphasis !== null) this.resetHoverFocus();
+		if (emphasis !== null && this.handPointerDown) this.cancelHandGesture();
 		this.presentationLinks = emphasis;
+		this.syncHandCursor();
 		this.exploreGraphics.alpha = emphasis ?? 1;
 		this.edgeMesh?.setAlpha(this.effectiveEdgeAlpha());
 		this.invalidate();
@@ -1317,10 +1328,13 @@ export class GraphRenderer {
 		this.invalidate();
 	}
 
-	setLabelPresentation(hoverOnly: boolean, hubs: number, fadeMs: number): void {
-		if (this.hoverOnlyLabels === hoverOnly && this.labelHubCount === hubs && this.labelFadeMs === fadeMs) return;
+	setLabelPresentation(hoverOnly: boolean, hubs: number, fadeMs: number, overviewLabels = false): void {
+		const hubCount = overviewLabels ? hubs : 0;
+		if (this.hoverOnlyLabels === hoverOnly && this.labelHubCount === hubCount &&
+			this.labelFadeMs === fadeMs && this.overviewLabels === overviewLabels) return;
 		this.hoverOnlyLabels = hoverOnly;
-		this.labelHubCount = hubs;
+		this.overviewLabels = overviewLabels;
+		this.labelHubCount = hubCount;
 		this.labelFadeMs = fadeMs;
 		this.cullDirty = true;
 		this.invalidate();
@@ -1378,8 +1392,9 @@ export class GraphRenderer {
 		this.folderGraphics.clear();
 		if (opacity <= 0 || !this.positions || !this.colors) return centers;
 		const light = this.host ? isLightTheme(this.host.ownerDocument) : false;
+		let folderCount = 0;
 		for (const folder of this.folders) {
-			let sumX = 0, sumY = 0, sumSquares = 0, visible = 0;
+			let sumX = 0, sumY = 0, sumSquares = 0, sumDepth = 0, visible = 0;
 			for (const id of folder.ids) {
 				if (!valid(id)) continue;
 				const x = this.positions[id * 2];
@@ -1387,6 +1402,7 @@ export class GraphRenderer {
 				sumX += x;
 				sumY += y;
 				sumSquares += x * x + y * y;
+				if (this.camera.enabled && this.overviewLabels) sumDepth += this.depthScales?.[id] ?? 1;
 				visible++;
 			}
 			if (visible < 3) continue;
@@ -1394,20 +1410,27 @@ export class GraphRenderer {
 			const y = sumY / visible;
 			const spread = Math.sqrt(Math.max(0, sumSquares / visible - x * x - y * y));
 			const radius = Math.max(18 / scale, Math.min(150 / scale, spread));
+			// A folder spanning several 3D communities has few notes near
+			// its projected center. Keep that empty space between them visible.
+			const coverage = this.camera.enabled ? Math.min(1, radius / Math.max(1, spread)) ** 2 : 1;
+			const haloAlpha = opacity * coverage * (this.camera.enabled ? 0.012 : 0.025);
 			const custom = Object.hasOwn(this.folderColors, folder.path) ? this.folderColors[folder.path] : undefined;
 			const color = custom && this.host
 				? cssColorToNumber(custom, this.host, this.ownerWindow)
 				: adaptColorToTheme(categoryColor(folder.path, FOLDER_COLORS), light);
 			for (const fraction of [1, 0.8, 0.6, 0.4]) {
 				this.folderGraphics.circle(x, y, radius * fraction);
-				this.folderGraphics.fill({ color, alpha: opacity * 0.025 });
+				this.folderGraphics.fill({ color, alpha: haloAlpha });
 			}
-			centers.set(folder.path, { x, y, name: folder.name });
-			candidates.push({
-				id: folder.path, stableKey: folder.path, role: "group", importance: visible,
-				minZoom: 0, zoom: 1, wasVisible: this.labelFades.has(folder.path), placements: [],
-			});
-			if (centers.size >= 12) break;
+			if (this.overviewLabels) {
+				centers.set(folder.path, { x, y, name: folder.name });
+				candidates.push({
+					id: folder.path, stableKey: folder.path, role: "group", importance: visible,
+					minZoom: 0, zoom: this.camera.enabled ? sumDepth / visible : 1,
+					wasVisible: this.labelFades.has(folder.path), placements: [],
+				});
+			}
+			if (++folderCount >= 12) break;
 		}
 		return centers;
 	}
@@ -1547,11 +1570,8 @@ export class GraphRenderer {
 				anchorX = this.positions[id * 2];
 				anchorY = this.positions[id * 2 + 1];
 				gap = this.projectedCoreRadii[id] + 4 / scale;
-				const lastX = existing?.x ?? 0;
-				const lastY = existing?.y ?? 0;
 				this.ensureLabel(id, anchorX, anchorY);
 				label = this.labels.get(id)!;
-				if (oldFade) label.position.set(lastX, lastY);
 			} else {
 				const center = centers.get(id);
 				if (!center) continue;
@@ -1564,11 +1584,15 @@ export class GraphRenderer {
 			if (!existing) createBudget--;
 			labels.set(id, label);
 			label.alpha = previousAlpha;
-			const baseSize = this.labelScaleWithZoom ? Math.max(0.8, Math.min(1.2, candidate.zoom)) : 1;
-			const emphasis = candidate.role === "pointer" || candidate.role === "selected" || candidate.role === "action"
-				? 1.08
+			const perspective = this.camera.enabled && this.labelScaleWithZoom;
+			const baseSize = perspective ? labelPerspectiveScale(candidate.zoom)
+				: this.labelScaleWithZoom ? Math.max(0.8, Math.min(1.2, candidate.zoom)) : 1;
+			const foreground = candidate.role === "pointer" || candidate.role === "selected" || candidate.role === "action";
+			const emphasis = foreground ? 1.08
 				: candidate.role === "neighbor" || candidate.role === "group" ? 1.04 : 1;
-			const labelSize = Math.min(1.25, baseSize * emphasis);
+			const labelSize = perspective
+				? Math.max(foreground ? 0.95 : 0, baseSize * emphasis)
+				: Math.min(1.25, baseSize * emphasis);
 			label.scale.set(labelSize / scale);
 			const w = label.width * scale + 6;
 			const h = label.height * scale + 4;
@@ -1591,8 +1615,13 @@ export class GraphRenderer {
 			const { box } = placement;
 			label.position.set((box.x + box.width / 2 - originX) / scale, (box.y + 2 - originY) / scale);
 			label.visible = true;
+			let target = placement.role === "group" ? groupOpacity : 1;
+			if (this.camera.enabled && typeof placement.id === "number" &&
+				placement.role !== "pointer" && placement.role !== "selected" && placement.role !== "action") {
+				target = 0.5 + 0.5 * labelDepthAlpha(this.depthScales?.[placement.id] ?? 1);
+			}
 			this.labelFades.set(placement.id, {
-				label, target: placement.role === "group" ? groupOpacity : 1, placement: placement.placementIndex,
+				label, target, placement: placement.placementIndex,
 			});
 			labels.delete(placement.id);
 		}
@@ -1852,7 +1881,7 @@ export class GraphRenderer {
 		// reserved before decorative labels so nearby text yields to them.
 		for (const i of [this.selectedId, this.hoveredId]) {
 			if (i === null || labeled.has(i) || !isOnScreen(i)) continue;
-			if (this.hiddenMask !== null && this.hiddenMask[i] === 1) continue;
+			if (this.hiddenMask?.[i] || this.depthScales?.[i] === 0) continue;
 			takeLabel(i);
 		}
 
@@ -1961,7 +1990,7 @@ export class GraphRenderer {
 		const nextCurvature = Number.isFinite(curvature) ? Math.max(0, Math.min(1, curvature)) : 0.13;
 		if (this.modernAppearance === enabled && this.edgeCurvature === nextCurvature) return;
 		this.modernAppearance = enabled;
-		if (enabled && this.fittedCameraDistance === 0 && this.positions3?.length) {
+		if (enabled && this.hasWorkerFrame && this.fittedCameraDistance === 0 && this.positions3?.length) {
 			this.fittedCameraDistance = this.cloudBounds().distance;
 		}
 		this.clearModernLabels();
@@ -2036,6 +2065,7 @@ export class GraphRenderer {
 		this.invalidate();
 		this.cullDirty = true;
 		this.colors = readThemeColors(this.host, this.ownerWindow);
+		this.applyNodeTints();
 		if (this.overviewStyle) this.syncOverviewStyle();
 		this.labelHalo = cssColorToNumber(
 			this.ownerWindow.getComputedStyle(this.host).getPropertyValue("--background-primary").trim() || "#1e1e1e",
@@ -2113,19 +2143,16 @@ export class GraphRenderer {
 			this.labels.set(nodeId, label);
 			this.labelLayer.addChild(label);
 		}
-		label.position.set(x, y + this.radii[nodeId] + 2);
-		// Depth-matched label brightness: near names crisp, far ones fading
-		// almost out — legibility itself reads as distance.
-		if (this.camera.enabled && this.depthScales) {
-			label.alpha = labelDepthAlpha(this.depthScales[nodeId]);
-		} else {
-			label.alpha = 1;
-		}
-		// World-scaled labels shrink on zoom-out (quieter picture) but stop
-		// growing past ~1.4× their font size when zooming in deep; the
-		// alternative keeps constant screen size.
+		// The collision layout keeps the last placement during a fade and
+		// applies its own screen scale before measuring the next placement.
+		if (this.modernAppearance) return;
+		const depth = this.camera.enabled ? this.depthScales?.[nodeId] ?? 1 : 1;
+		const radius = this.camera.enabled ? this.projectedCoreRadii[nodeId] : this.radii[nodeId];
+		label.position.set(x, y + radius + 2);
+		label.alpha = this.camera.enabled ? labelDepthAlpha(depth) : 1;
 		const viewScale = Math.max(this.viewport!.scale, 0.001);
-		label.scale.set(this.labelScaleWithZoom ? Math.min(1, 1.4 / viewScale) : 1 / viewScale);
+		const screenScale = this.camera.enabled ? labelPerspectiveScale(depth) : Math.min(viewScale, 1.4);
+		label.scale.set((this.labelScaleWithZoom ? screenScale : 1) / viewScale);
 		label.visible = true;
 	}
 
@@ -2231,6 +2258,69 @@ export class GraphRenderer {
 			this.hoverNeighbors.add(source === this.hoveredId ? target : source);
 		}
 	}
+
+	setHandMode(enabled: boolean): void {
+		if (this.handMode === enabled) {
+			this.syncHandCursor();
+			return;
+		}
+		if (!enabled) this.cancelHandGesture();
+		this.handMode = enabled;
+		this.handPointerDown = false;
+		this.clickDispatcher.cancel();
+		this.pressedId = null;
+		this.pressedEvent = null;
+		this.middlePressedId = null;
+		if (enabled) {
+			const hadHover = this.hoveredId !== null;
+			this.hoveredId = null;
+			this.updateHoverNeighbors();
+			this.resetHoverFocus();
+			this.clearEdgePulses(false);
+			this.applyNodeTints();
+			this.applyNodeAlpha();
+			this.applyHoverSize();
+			this.redrawHoverNodes();
+			this.cullDirty = true;
+			this.invalidate();
+			if (hadHover) this.callbacks.onNodeHover(null, 0, 0);
+		}
+		this.syncHandCursor();
+	}
+
+	private handNavigationActive(): boolean {
+		return this.handMode && this.explore === null && this.presentationLinks === null;
+	}
+
+	private syncHandCursor(): void {
+		const canvas = this.app?.canvas;
+		if (!canvas) return;
+		if (!this.handNavigationActive()) {
+			canvas.setCssProps({ cursor: "" });
+			return;
+		}
+		canvas.setCssProps({
+			cursor: this.handPointerDown || this.orbiting || this.rmbPanning
+				? "grabbing"
+				: "grab",
+		});
+	}
+
+	private cancelHandGesture(): void {
+		if (!this.handPointerDown) return;
+		this.handPointerDown = false;
+		this.orbiting = false;
+		this.rmbPanning = false;
+		this.rmbMoved = false;
+		if (this.viewport) {
+			this.viewport.suppressPan = false;
+			this.viewport.cancelPan();
+		}
+		this.syncHandCursor();
+	}
+
+	private readonly handlePointerCancel = (): void => this.cancelHandGesture();
+	private readonly handleWindowBlur = (): void => this.cancelHandGesture();
 
 	private resetHoverFocus(): void {
 		this.hoverFocus = 0;
@@ -2509,6 +2599,7 @@ export class GraphRenderer {
 			return;
 		}
 		if (this.presentationLinks !== null) return;
+		if (this.handNavigationActive()) return;
 		const nodeId = this.findNodeAt(event.clientX, event.clientY);
 		if (nodeId !== this.hoveredId) {
 			this.invalidate();
@@ -2587,18 +2678,22 @@ export class GraphRenderer {
 	private handlePointerDown = (event: PointerEvent): void => {
 		if (event.button === 2) {
 			// Right-drag pans the camera; over a node it stays a context menu.
-			if (this.findNodeAt(event.clientX, event.clientY) === null) {
+			if (this.handNavigationActive() || this.findNodeAt(event.clientX, event.clientY) === null) {
 				this.rmbPanning = true;
 				this.rmbMoved = false;
 				this.rmbLastX = event.clientX;
 				this.rmbLastY = event.clientY;
+				if (this.handNavigationActive()) this.handPointerDown = true;
+				this.syncHandCursor();
 			}
 			return;
 		}
 		if (event.button === 1) {
 			// Middle button opens in a new tab; resolve on release so a
 			// press-and-move doesn't count. preventDefault stops autoscroll.
-			const middleId = this.findNodeAt(event.clientX, event.clientY);
+			const middleId = this.handNavigationActive()
+				? null
+				: this.findNodeAt(event.clientX, event.clientY);
 			if (middleId !== null) {
 				this.middlePressedId = middleId;
 				event.preventDefault();
@@ -2626,6 +2721,12 @@ export class GraphRenderer {
 				return;
 			}
 			this.startOrbit(event);
+			return;
+		}
+		if (this.handNavigationActive()) {
+			this.handPointerDown = true;
+			this.syncHandCursor();
+			if (!event.altKey) this.startOrbit(event);
 			return;
 		}
 		if (event.shiftKey) {
@@ -2658,6 +2759,8 @@ export class GraphRenderer {
 	private handlePointerUp = (event: PointerEvent): void => {
 		if (this.rmbPanning && event.button === 2) {
 			this.rmbPanning = false;
+			this.handPointerDown = false;
+			this.syncHandCursor();
 			return;
 		}
 		if (event.button === 1) {
@@ -2673,6 +2776,8 @@ export class GraphRenderer {
 		if (this.orbiting) {
 			this.orbiting = false;
 			if (this.viewport) this.viewport.suppressPan = false;
+			this.handPointerDown = false;
+			this.syncHandCursor();
 			return;
 		}
 		if (this.lassoPoints) {
@@ -2688,6 +2793,8 @@ export class GraphRenderer {
 		this.pressedId = null;
 		this.pressedEvent = null;
 		if (this.viewport) this.viewport.suppressPan = false;
+		this.handPointerDown = false;
+		this.syncHandCursor();
 	};
 
 	private handleContextMenu = (event: MouseEvent): void => {
@@ -2697,7 +2804,9 @@ export class GraphRenderer {
 			this.rmbMoved = false;
 			return;
 		}
-		const nodeId = this.findNodeAt(event.clientX, event.clientY);
+		const nodeId = this.handNavigationActive()
+			? null
+			: this.findNodeAt(event.clientX, event.clientY);
 		if (nodeId === null) return;
 		event.preventDefault();
 		this.callbacks.onNodeContextMenu(nodeId, event);
@@ -2772,6 +2881,8 @@ export class GraphRenderer {
 			app.canvas.removeEventListener("wheel", this.handleWheel, { capture: true });
 			this._ownerWindow?.removeEventListener("pointermove", this.handlePointerMove);
 			this._ownerWindow?.removeEventListener("pointerup", this.handlePointerUp);
+			this._ownerWindow?.removeEventListener("pointercancel", this.handlePointerCancel);
+			this._ownerWindow?.removeEventListener("blur", this.handleWindowBlur);
 			this._ownerWindow?.removeEventListener("resize", this.handleWindowResize);
 			app.destroy({ removeView: true }, { children: true, texture: true });
 		}
